@@ -10,7 +10,7 @@ export default function HomePage() {
       <h1>Practice</h1>
       <p className="muted">
         Read the staff, play the piano or the on-screen keyboard, then continue.
-        The tutor stays quiet until the tutor slice lands.
+        The tutor stays quiet until the phrase ends.
       </p>
       <section className="panel">
         <h2>Reading</h2>

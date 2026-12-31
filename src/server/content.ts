@@ -212,3 +212,31 @@ export function lessonById(id: string): Lesson | undefined {
 export function sliceById(id: string): Slice | undefined {
   return SLICES.find((slice) => slice.id === id);
 }
+
+export function sliceBarCount(slice: Slice): number {
+  return Math.max(...slice.notes.map((note) => note.measure)) + 1;
+}
+
+export function rangedSlice(
+  slice: Slice,
+  fromBar?: number,
+  toBar?: number,
+): Slice | null {
+  if (fromBar == null && toBar == null) return slice;
+  const from = fromBar ?? 1;
+  const to = toBar ?? from;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from) {
+    return null;
+  }
+  if (to > sliceBarCount(slice)) return null;
+  const origin = (from - 1) * 4;
+  const notes = slice.notes
+    .filter((note) => note.measure + 1 >= from && note.measure + 1 <= to)
+    .map((note) => ({
+      ...note,
+      startBeat: note.startBeat - origin,
+      measure: note.measure - (from - 1),
+    }));
+  if (notes.length === 0) return null;
+  return { ...slice, notes };
+}

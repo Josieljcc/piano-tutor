@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
+import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
 import { click, ensureAudio, tone } from "@/lib/audio";
 import { statusWord } from "@/lib/notes";
@@ -16,14 +17,27 @@ import {
 
 const COUNT_IN_BEATS = 4;
 
-export function SliceClient({ slice }: { slice: Slice }) {
+export function SliceClient({
+  slice,
+  initialTempo,
+  fromBar,
+  toBar,
+}: {
+  slice: Slice;
+  initialTempo?: number;
+  fromBar?: number;
+  toBar?: number;
+}) {
   const midi = useMidi();
-  const [tempo, setTempo] = useState(slice.tempoBpm);
+  const [tempo, setTempo] = useState(
+    clampTempo(initialTempo ?? slice.tempoBpm),
+  );
   const [audible, setAudible] = useState(true);
   const [running, setRunning] = useState(false);
   const [playhead, setPlayhead] = useState<number | null>(null);
   const [results, setResults] = useState<Status[]>([]);
   const [saveError, setSaveError] = useState("");
+  const [finished, setFinished] = useState(false);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const startAt = useRef(0);
   const runningRef = useRef(false);
@@ -68,11 +82,13 @@ export function SliceClient({ slice }: { slice: Slice }) {
     runningRef.current = true;
     collectingRef.current = false;
     setRunning(true);
+    setFinished(false);
     try {
       const ctx = await context();
       events.current = [];
       setResults([]);
       setSaveError("");
+      setFinished(false);
       const beatMs = 60000 / clampTempo(tempo);
       for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
         if (audible) click(ctx, i === 0);
@@ -114,6 +130,8 @@ export function SliceClient({ slice }: { slice: Slice }) {
         body: JSON.stringify({
           events: events.current,
           tempoBpm: clampTempo(tempo),
+          fromBar,
+          toBar,
         }),
       });
       if (!response.ok) {
@@ -122,6 +140,7 @@ export function SliceClient({ slice }: { slice: Slice }) {
       }
       const body = (await response.json()) as { results: Status[] };
       setResults(body.results);
+      setFinished(true);
     } catch {
       setSaveError("The attempt could not be saved.");
     } finally {
@@ -184,6 +203,7 @@ export function SliceClient({ slice }: { slice: Slice }) {
         })}
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
+      <TutorPanel active={finished && !saveError} />
       <a href="/">Back to practice</a>
     </main>
   );

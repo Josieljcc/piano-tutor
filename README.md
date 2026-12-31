@@ -6,7 +6,7 @@ The judge marks every note. The tutor never decides whether a note is correct. I
 
 ## Status
 
-Practice loop: reading lessons, Ode to Joy slices, mouse keyboard, Web MIDI, and the Windows Bluetooth bridge. The tutor runtime is next.
+Practice loop and local tutor: reading lessons, Ode to Joy slices, mouse keyboard, Web MIDI, the Windows Bluetooth bridge, and a post-phrase tutor panel.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Practice loop: reading lessons, Ode to Joy slices, mouse keyboard, Web MIDI, and
 - pnpm 10
 - Chrome or Edge
 - Bluetooth piano named `MIDI Piano (Bluetooth MIDI IN)` for live practice
-- LM Studio with one 4B Q4 instruct model, later, for the tutor
+- LM Studio with one 4B Q4 instruct model for the tutor
 
 The app binds to `127.0.0.1` only.
 

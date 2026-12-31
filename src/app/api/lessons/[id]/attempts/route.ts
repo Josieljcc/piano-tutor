@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { lessonById } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
 import { passed, score } from "@/server/judge/rules";
-import { completedMap, saveAttempt } from "@/server/store";
+import { completedMap, saveAttempt, saveLastAttempt } from "@/server/store";
 import { lessonOpen } from "@/server/unlock";
 
 export const runtime = "nodejs";
@@ -26,6 +26,14 @@ export async function POST(
   const value = score(results);
   const ok = passed(results);
   saveAttempt(lesson.id, value, ok);
+  saveLastAttempt({
+    id: lesson.id,
+    kind: "lesson",
+    results,
+    score: value,
+    passed: ok,
+    expected: lesson.steps,
+  });
   return NextResponse.json({ results, score: value, passed: ok });
 }
 

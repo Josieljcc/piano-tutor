@@ -10,6 +10,17 @@ export type ProgressRow = {
   passed: boolean;
 };
 
+export type LastAttempt = {
+  id: string;
+  kind: "lesson" | "slice";
+  results: string[];
+  score: number;
+  passed: boolean;
+  expected: number[];
+  fromBar?: number;
+  toBar?: number;
+};
+
 const dbPath = resolve(process.cwd(), "data", "piano-tutor.db");
 
 let db: DatabaseSync | null = null;
@@ -24,6 +35,10 @@ function openDb(): DatabaseSync {
       attempts INTEGER NOT NULL,
       best_score REAL NOT NULL,
       passed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS last_attempt (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      payload TEXT NOT NULL
     );
   `);
   return db;
@@ -48,6 +63,23 @@ export function readProgress(): Record<string, ProgressRow> {
     };
   }
   return out;
+}
+
+export function saveLastAttempt(attempt: LastAttempt): void {
+  openDb()
+    .prepare(
+      `INSERT INTO last_attempt (id, payload) VALUES (1, ?)
+       ON CONFLICT(id) DO UPDATE SET payload = excluded.payload`,
+    )
+    .run(JSON.stringify(attempt));
+}
+
+export function readLastAttempt(): LastAttempt | null {
+  const row = openDb()
+    .prepare("SELECT payload FROM last_attempt WHERE id = 1")
+    .get() as { payload: string } | undefined;
+  if (!row) return null;
+  return JSON.parse(row.payload) as LastAttempt;
 }
 
 export function saveAttempt(id: string, score: number, passed: boolean): ProgressRow {
