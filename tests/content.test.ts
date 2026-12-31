@@ -13,7 +13,21 @@ describe("content", () => {
     expect(odeScore().filter((note) => note.hand === "lh").map((note) => note.midi)).toEqual([
       48, 55, 48, 55, 48, 55, 48, 48,
     ]);
-    expect(SLICES.map((slice) => slice.id)).toContain("ode-full");
+    expect(SLICES.map((slice) => slice.id)).toEqual([
+      "ode-rh-1",
+      "ode-lh-1",
+      "ode-ht-1",
+      "ode-rh-2",
+      "ode-lh-2",
+      "ode-ht-2",
+      "ode-rh-3",
+      "ode-lh-3",
+      "ode-ht-3",
+      "ode-rh-4",
+      "ode-lh-4",
+      "ode-ht-4",
+      "ode-full",
+    ]);
   });
 
   it("rebases every slice to local beat 0", () => {

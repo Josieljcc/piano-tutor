@@ -196,9 +196,11 @@ function phraseSlice(
 }
 
 export const SLICES: Slice[] = [
-  ...[1, 2, 3, 4].map((phrase) => phraseSlice("rh", phrase)),
-  ...[1, 2, 3, 4].map((phrase) => phraseSlice("lh", phrase)),
-  ...[1, 2, 3, 4].map((phrase) => phraseSlice("both", phrase)),
+  ...[1, 2, 3, 4].flatMap((phrase) => [
+    phraseSlice("rh", phrase),
+    phraseSlice("lh", phrase),
+    phraseSlice("both", phrase),
+  ]),
   {
     id: "ode-full",
     title: "Hands together · full score",
