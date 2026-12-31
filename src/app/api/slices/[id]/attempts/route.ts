@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { rangedSlice, sliceById } from "@/server/content";
 import { judgeSlice, type SliceEvent } from "@/server/judge/judge";
@@ -52,6 +53,7 @@ export async function POST(
     fromBar: parsed.fromBar,
     toBar: parsed.toBar,
   });
+  revalidatePath("/");
   return NextResponse.json({ results, score: value, passed: ok, tempoBpm: tempo });
 }
 

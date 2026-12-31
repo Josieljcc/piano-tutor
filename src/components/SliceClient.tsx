@@ -267,7 +267,9 @@ export function SliceClient({
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
-      <Link href="/">Back to practice</Link>
+      {!running && (results.length === 0 || finished || saveError) ? (
+        <Link href="/">Back to practice</Link>
+      ) : null}
     </main>
   );
 }

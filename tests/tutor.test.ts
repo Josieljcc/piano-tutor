@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { taskHref } from "../src/lib/taskHref";
+import { taskHref, withRestart } from "../src/lib/taskHref";
 import { parseProposedTask } from "../src/server/tutor/schema";
 import { proposeTask, runTutorTool } from "../src/server/tutor/tools";
 
@@ -28,6 +28,10 @@ describe("tutor locks", () => {
     );
     expect(taskHref({ kind: "slow_tempo", tempoBpm: 52 }, "ode-rh-1")).toBe(
       "/slice/ode-rh-1?tempo=52",
+    );
+    expect(withRestart("/drill/60", 7)).toBe("/drill/60?restart=7");
+    expect(withRestart("/slice/ode-rh-1?tempo=52", 7)).toBe(
+      "/slice/ode-rh-1?tempo=52&restart=7",
     );
   });
 
