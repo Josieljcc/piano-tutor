@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
+import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
@@ -40,6 +41,7 @@ export function SliceClient({
   const [results, setResults] = useState<Status[]>([]);
   const [saveError, setSaveError] = useState("");
   const [finished, setFinished] = useState(false);
+  const [judged, setJudged] = useState(false);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const startAt = useRef(0);
   const runningRef = useRef(false);
@@ -134,12 +136,13 @@ export function SliceClient({
     stopTick();
     collectingRef.current = false;
     setPlayhead(null);
-    const judged = judgeSlice(
+    const statuses = judgeSlice(
       slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
       events.current,
       clampTempo(tempo),
     );
-    setResults(judged);
+    setResults(statuses);
+    setJudged(true);
   }
 
   async function saveAttempt() {
@@ -175,6 +178,7 @@ export function SliceClient({
     collectingRef.current = false;
     setRunning(true);
     setFinished(false);
+    setJudged(false);
     try {
       await runTimedSlice(signal);
       await saveAttempt();
@@ -265,6 +269,7 @@ export function SliceClient({
           return <span key={i}> {statusWord(status)}</span>;
         })}
       </p>
+      {judged ? <PhraseVerdict results={results} /> : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
       {!running && (results.length === 0 || finished || saveError) ? (

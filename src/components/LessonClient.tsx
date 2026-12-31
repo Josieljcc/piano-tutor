@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
+import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
@@ -131,6 +132,7 @@ export function LessonClient({
           <span key={i}> {statusWord(status)}</span>
         ))}
       </p>
+      {done ? <PhraseVerdict results={results} /> : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={persist && saved && !saveError} />
       {done && (!persist || saved || saveError) ? (
