@@ -52,6 +52,7 @@ export async function POST(
     expected: judgedSlice.notes.map((note) => note.midi),
     fromBar: parsed.fromBar,
     toBar: parsed.toBar,
+    tempoBpm: tempo,
   });
   revalidatePath("/");
   return NextResponse.json({ results, score: value, passed: ok, tempoBpm: tempo });

@@ -19,6 +19,7 @@ export type LastAttempt = {
   expected: number[];
   fromBar?: number;
   toBar?: number;
+  tempoBpm?: number;
 };
 
 const dbPath = resolve(process.cwd(), "data", "piano-tutor.db");
