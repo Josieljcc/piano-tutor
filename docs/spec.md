@@ -29,6 +29,8 @@ Five short lessons, 75 percent on time to pass:
 
 Lesson N opens after lesson N-1 is passed. Passing never locks a lesson again.
 
+A lesson stays idle until the first correct key. That key counts as the first note. A wrong key while idle is ignored.
+
 ## Piece
 
 Beethoven, Ode to Joy, famous theme, eight bars, no repeat.
@@ -52,7 +54,7 @@ Each two-bar phrase opens in order: right hand, then left hand, then hands toget
 
 The server is the authority. The browser may color notes with the same published rules.
 
-Lesson, one note at a time, clock starts when the note appears:
+Lesson, one note at a time. The first note is judged when the first correct key arrives. After that, the clock starts when the note appears:
 
 - Right pitch within 3000 ms: correct
 - Right pitch later: late

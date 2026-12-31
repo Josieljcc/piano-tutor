@@ -79,6 +79,11 @@ export function LessonClient({
 
   function play(note: number) {
     void hear(note);
+    if (answers.current.length === 0) {
+      if (note !== lesson.steps[0]) return;
+      record({ kind: "note", midi: note, elapsedMs: 0 });
+      return;
+    }
     record({
       kind: "note",
       midi: note,
@@ -87,12 +92,13 @@ export function LessonClient({
   }
 
   useEffect(() => {
+    if (answers.current.length === 0 || done) return;
     started.current = Date.now();
     const timer = window.setTimeout(() => {
       record({ kind: "timeout", elapsedMs: LESSON_LATE_MS });
     }, LESSON_LATE_MS);
     return () => window.clearTimeout(timer);
-  }, [index, done]);
+  }, [results.length, done]);
 
   useEffect(() => {
     alive.current = true;
@@ -112,6 +118,9 @@ export function LessonClient({
     <main>
       <h1>{lesson.title}</h1>
       <p>{lesson.intro}</p>
+      {results.length === 0 && current != null ? (
+        <p>Play {noteName(current)} on the piano to start.</p>
+      ) : null}
       <Staff
         notes={[{ midi: current ?? 60 }]}
         clef={lesson.clef}

@@ -8,7 +8,7 @@ alwaysApply: false
 
 The TypeScript judge is the only authority for `correct`, `wrong`, and `late`.
 
-- Lesson: right pitch within 3000 ms is correct; later is late; other pitch is wrong; silence by 7000 ms is late.
+- Lesson: idle until the first correct key, which counts as the first correct note; after that, right pitch within 3000 ms is correct; later is late; other pitch is wrong; silence by 7000 ms is late.
 - Slice: chord opens 200 ms early; a non-last chord closes when the next chord opens; the last chord closes 1200 ms after its beat.
 - Slice: right pitch through 750 ms after the beat is correct; later, while the window is open, is late; unmatched pitch is wrong; a written note with no key is late.
 - Pass mark: at least 75 percent of graded notes correct.
