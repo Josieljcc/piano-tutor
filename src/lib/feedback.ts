@@ -1,5 +1,8 @@
 import type { Status } from "../server/judge/rules";
-import type { SliceEvent, SliceMatch } from "../server/judge/judge";
+import {
+  sliceStaffStatuses as paintSliceStaff,
+  type SliceMatch,
+} from "../server/judge/judge";
 
 export function keyClass(input: {
   midi: number;
@@ -30,37 +33,28 @@ export function sliceStaffStatuses(input: {
   tempoBpm: number;
   running: boolean;
 }): (Status | null)[] {
-  const { match, playheadBeat, tempoBpm, running } = input;
-  if (!match) return [];
-  if (!running || playheadBeat == null) return match.notes;
-  const nowMs = Math.round((playheadBeat * 60000) / tempoBpm);
-  return match.notes.map((status, index) => {
-    if (status !== "late") return status;
-    if (match.assigned.includes(index)) return "late";
-    const closed = match.inclusive[index]
-      ? nowMs > match.closeMs[index]
-      : nowMs >= match.closeMs[index];
-    return closed ? "late" : null;
-  });
+  if (!input.match) return [];
+  return paintSliceStaff(
+    input.match,
+    input.playheadBeat,
+    input.tempoBpm,
+    input.running,
+  );
 }
 
-export function sliceJudgedKeys(input: {
-  match: SliceMatch | null;
-  events: SliceEvent[];
-}): { midi: number; status: Status }[] {
-  const { match, events } = input;
-  if (!match || events.length === 0) return [];
+export function sliceJudgedKeys(
+  match: SliceMatch | null,
+): { midi: number; status: Status }[] {
+  if (!match) return [];
   const judged: { midi: number; status: Status }[] = [];
-  events.forEach((event, index) => {
-    const status = match.events[index];
-    if (!status) return;
-    const assigned = match.assigned[index] != null;
-    const existing = judged.find((item) => item.midi === event.midi);
+  for (const attack of match.attacks) {
+    if (!attack.status) continue;
+    const existing = judged.find((item) => item.midi === attack.midi);
     if (!existing) {
-      judged.push({ midi: event.midi, status });
-      return;
+      judged.push({ midi: attack.midi, status: attack.status });
+      continue;
     }
-    if (assigned) existing.status = status;
-  });
+    if (attack.assigned != null) existing.status = attack.status;
+  }
   return judged;
 }

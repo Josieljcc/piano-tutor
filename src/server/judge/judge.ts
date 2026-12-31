@@ -32,6 +32,8 @@ export type SliceMatch = {
   notes: Status[];
   events: (Status | null)[];
   assigned: (number | null)[];
+  attacks: { midi: number; status: Status | null; assigned: number | null }[];
+  matched: boolean[];
   closeMs: number[];
   inclusive: boolean[];
 };
@@ -66,13 +68,13 @@ export function judgeSliceMatch(
   const assigned: (number | null)[] = events.map(() => null);
   const closeMs = notes.map(() => 0);
   const inclusive = notes.map(() => false);
+  const matched = notes.map(() => false);
   if (tempoBpm <= 0 || notes.length === 0) {
-    return { notes: out, events: eventStatus, assigned, closeMs, inclusive };
+    return emptyMatch(events, out, eventStatus, assigned, matched, closeMs, inclusive);
   }
 
   const clusters = sliceClusters(notes, tempoBpm);
   const used = events.map(() => false);
-  const matched = notes.map(() => false);
 
   for (const cluster of clusters) {
     matchPitch(cluster, events, used, matched, out, eventStatus, assigned);
@@ -90,7 +92,57 @@ export function judgeSliceMatch(
     }
   }
 
-  return { notes: out, events: eventStatus, assigned, closeMs, inclusive };
+  return emptyMatch(
+    events,
+    out,
+    eventStatus,
+    assigned,
+    matched,
+    closeMs,
+    inclusive,
+  );
+}
+
+export function sliceStaffStatuses(
+  match: SliceMatch,
+  playheadBeat: number | null,
+  tempoBpm: number,
+  running: boolean,
+): (Status | null)[] {
+  if (!running || playheadBeat == null) return match.notes;
+  const nowMs = sliceBeatToMs(playheadBeat, tempoBpm);
+  return match.notes.map((status, index) => {
+    if (status !== "late") return status;
+    if (match.matched[index]) return "late";
+    const closed = match.inclusive[index]
+      ? nowMs > match.closeMs[index]
+      : nowMs >= match.closeMs[index];
+    return closed ? "late" : null;
+  });
+}
+
+function emptyMatch(
+  events: SliceEvent[],
+  out: Status[],
+  eventStatus: (Status | null)[],
+  assigned: (number | null)[],
+  matched: boolean[],
+  closeMs: number[],
+  inclusive: boolean[],
+): SliceMatch {
+  return {
+    notes: out,
+    events: eventStatus,
+    assigned,
+    attacks: events.map((event, index) => ({
+      midi: event.midi,
+      status: eventStatus[index],
+      assigned: assigned[index],
+    })),
+    matched,
+    closeMs,
+    inclusive,
+  };
 }
 
 function sliceClusters(

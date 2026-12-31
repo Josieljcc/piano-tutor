@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   holdListen,
   holdNote,
@@ -8,31 +8,41 @@ import {
   releaseNote,
   unionHeld,
 } from "@/lib/heldNotes";
+import { useMidi } from "./MidiProvider";
 
-export function useHeldKeys() {
+export function useHeldKeys(onAttack: (midi: number) => void) {
+  const midi = useMidi();
+  const attackRef = useRef(onAttack);
+  attackRef.current = onAttack;
   const [mouseHeld, setMouseHeld] = useState<number[]>([]);
   const [midiHeld, setMidiHeld] = useState<number[]>([]);
   const [listenHeld, setListenHeld] = useState<number[]>([]);
 
+  useEffect(() => {
+    return midi.subscribe((note, on) => {
+      if (on) {
+        setMidiHeld((held) => holdNote(held, note));
+        attackRef.current(note);
+        return;
+      }
+      setMidiHeld((held) => releaseNote(held, note));
+    });
+  }, [midi]);
+
   return {
     held: unionHeld(mouseHeld, midiHeld, listenHeld),
-    mouseDown(midi: number) {
-      setMouseHeld((held) => holdNote(held, midi));
+    mouseDown(note: number) {
+      setMouseHeld((held) => holdNote(held, note));
+      attackRef.current(note);
     },
-    mouseUp(midi: number) {
-      setMouseHeld((held) => releaseNote(held, midi));
+    mouseUp(note: number) {
+      setMouseHeld((held) => releaseNote(held, note));
     },
-    midiDown(midi: number) {
-      setMidiHeld((held) => holdNote(held, midi));
+    listenDown(note: number) {
+      setListenHeld((held) => holdListen(held, note));
     },
-    midiUp(midi: number) {
-      setMidiHeld((held) => releaseNote(held, midi));
-    },
-    listenDown(midi: number) {
-      setListenHeld((held) => holdListen(held, midi));
-    },
-    listenUp(midi: number) {
-      setListenHeld((held) => releaseListen(held, midi));
+    listenUp(note: number) {
+      setListenHeld((held) => releaseListen(held, note));
     },
     clearListen() {
       setListenHeld([]);

@@ -1,5 +1,5 @@
 export const TONE_SECONDS = 0.45;
-export const TONE_MS = 450;
+export const TONE_MS = TONE_SECONDS * 1000;
 
 export function midiToFreq(midi: number): number {
   return 440 * 2 ** ((midi - 69) / 12);

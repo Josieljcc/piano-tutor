@@ -100,8 +100,8 @@ describe("slice staff statuses", () => {
 describe("slice judged keys", () => {
   it("colors each attacked key from the judge assignment", () => {
     expect(
-      sliceJudgedKeys({
-        match: judgeSliceMatch(
+      sliceJudgedKeys(
+        judgeSliceMatch(
           [
             { midi: 64, startBeat: 0 },
             { midi: 48, startBeat: 0 },
@@ -113,12 +113,7 @@ describe("slice judged keys", () => {
           ],
           60,
         ),
-        events: [
-          { midi: 64, atMs: 10 },
-          { midi: 50, atMs: 20 },
-          { midi: 48, atMs: 30 },
-        ],
-      }),
+      ),
     ).toEqual([
       { midi: 64, status: "correct" },
       { midi: 50, status: "wrong" },
@@ -133,10 +128,7 @@ describe("slice judged keys", () => {
       { midi: 64, atMs: 40 },
     ];
     expect(
-      sliceJudgedKeys({
-        match: judgeSliceMatch(notes, events, 60),
-        events,
-      }),
+      sliceJudgedKeys(judgeSliceMatch(notes, events, 60)),
     ).toEqual([{ midi: 64, status: "correct" }]);
   });
 });

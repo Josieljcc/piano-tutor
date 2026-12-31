@@ -8,7 +8,6 @@ import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
-import { useMidi } from "./MidiProvider";
 import { click, ensureAudio, TONE_MS, tone } from "@/lib/audio";
 import { sliceJudgedKeys, sliceStaffStatuses } from "@/lib/feedback";
 import { beatFromElapsed, beatMs, countInNumber, midiAtMs } from "@/lib/pulse";
@@ -32,20 +31,17 @@ export function SliceClient({
   fromBar?: number;
   toBar?: number;
 }) {
-  const midi = useMidi();
-  const keys = useHeldKeys();
   const [tempo, setTempo] = useState(
     clampTempo(initialTempo ?? slice.tempoBpm),
   );
   const [audible, setAudible] = useState(true);
   const [running, setRunning] = useState(false);
   const [playhead, setPlayhead] = useState<number | null>(null);
-  const [results, setResults] = useState<Status[]>([]);
-  const [played, setPlayed] = useState<{ midi: number; atMs: number }[]>([]);
   const [match, setMatch] = useState<SliceMatch | null>(null);
   const [saveError, setSaveError] = useState("");
   const [finished, setFinished] = useState(false);
   const [judged, setJudged] = useState(false);
+  const [listening, setListening] = useState(false);
   const [listenIndexes, setListenIndexes] = useState<number[]>([]);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const beatZeroAudioRef = useRef<number | null>(null);
@@ -85,20 +81,10 @@ export function SliceClient({
       events.current,
       tempoRef.current,
     );
-    setPlayed(events.current);
     setMatch(next);
-    setResults(next.notes);
   }
 
-  function mouseDown(note: number) {
-    keys.mouseDown(note);
-    attack(note);
-  }
-
-  function midiDown(note: number) {
-    keys.midiDown(note);
-    attack(note);
-  }
+  const keys = useHeldKeys(attack);
 
   function beginRun() {
     runAbort.current?.abort();
@@ -112,6 +98,7 @@ export function SliceClient({
     listenTimers.current = [];
     if (!alive.current) return;
     setListenIndexes([]);
+    setListening(false);
     keys.clearListen();
   }
 
@@ -132,6 +119,7 @@ export function SliceClient({
     if (runningRef.current) return;
     const signal = beginRun();
     clearListen();
+    setListening(true);
     try {
       const ctx = await context();
       signal.throwIfAborted();
@@ -144,6 +132,8 @@ export function SliceClient({
           }),
         ),
       );
+      await wait(TONE_MS, signal);
+      if (alive.current) setListening(false);
     } catch (error) {
       clearListen();
       if (signal.aborted) return;
@@ -155,9 +145,13 @@ export function SliceClient({
     const ctx = await context();
     signal.throwIfAborted();
     events.current = [];
-    setPlayed([]);
-    setMatch(null);
-    setResults([]);
+    setMatch(
+      judgeSliceMatch(
+        slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+        [],
+        clampTempo(tempo),
+      ),
+    );
     setSaveError("");
     const bpm = clampTempo(tempo);
     const beat = beatMs(bpm);
@@ -200,7 +194,6 @@ export function SliceClient({
       bpm,
     );
     setMatch(next);
-    setResults(next.notes);
     setJudged(true);
   }
 
@@ -230,7 +223,6 @@ export function SliceClient({
       const body = (await response.json()) as { results: Status[] };
       notifyCatalogChanged();
       if (!alive.current) return;
-      setResults(body.results);
       setMatch((current) =>
         current ? { ...current, notes: body.results } : current,
       );
@@ -244,6 +236,8 @@ export function SliceClient({
     if (runningRef.current) return;
     const signal = beginRun();
     clearListen();
+    events.current = [];
+    setMatch(null);
     runningRef.current = true;
     setRunning(true);
     setFinished(false);
@@ -279,16 +273,8 @@ export function SliceClient({
     };
   }, []);
 
-  useEffect(() => {
-    return midi.subscribe((note, on) => {
-      if (on) midiDown(note);
-      else keys.midiUp(note);
-    });
-  }, [midi, slice]);
-
   const clef =
     slice.hand === "lh" ? "bass" : slice.hand === "both" ? "grand" : "treble";
-  const listening = listenIndexes.length > 0;
   const staffStatuses = listening
     ? undefined
     : sliceStaffStatuses({
@@ -297,12 +283,8 @@ export function SliceClient({
         tempoBpm: clampTempo(tempo),
         running,
       });
-  const judgedKeys = listening
-    ? []
-    : sliceJudgedKeys({
-        match,
-        events: played,
-      });
+  const judgedKeys = listening ? [] : sliceJudgedKeys(match);
+  const results = match?.notes ?? [];
 
   return (
     <main>
@@ -346,7 +328,7 @@ export function SliceClient({
         Start
       </button>
       <Keyboard
-        onNote={mouseDown}
+        onNote={keys.mouseDown}
         onRelease={keys.mouseUp}
         held={keys.held}
         judged={judgedKeys}
