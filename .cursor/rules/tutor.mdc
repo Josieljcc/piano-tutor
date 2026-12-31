@@ -1,0 +1,18 @@
+---
+description: Local tutor locks, tools, and speech timing
+globs: src/server/tutor/**/*.{ts,tsx},evals/**/*.{ts,json}
+alwaysApply: false
+---
+
+# Tutor
+
+The tutor explains, asks, and proposes. It does not judge.
+
+- Stay silent while an attempt is open.
+- Speak only after the phrase, from judge JSON and current exercise facts.
+- Allowed tools: `get_last_attempt`, `get_weak_spots`, `get_progress`, `list_allowed_tasks`, `propose_task`.
+- `propose_task` accepts only a closed schema: pitch drill, bar loop, hand, tempo.
+- Reject free text tasks, JSX, MusicXML, and theory that is not in the current exercise.
+- Network is limited to `http://localhost:1234`.
+- If LM Studio is down, keep practice running and show that the model is unavailable.
+- Do not use this 4B model to review repository code.
