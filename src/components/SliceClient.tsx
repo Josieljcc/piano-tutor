@@ -45,8 +45,8 @@ export function SliceClient({
   const [judged, setJudged] = useState(false);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const beatZeroAudioRef = useRef<number | null>(null);
+  const endAudioRef = useRef<number | null>(null);
   const runningRef = useRef(false);
-  const collectingRef = useRef(false);
   const audio = useRef<AudioContext | null>(null);
   const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
@@ -66,7 +66,10 @@ export function SliceClient({
     void hear(note);
     const ctx = audio.current;
     const beatZero = beatZeroAudioRef.current;
-    if (!collectingRef.current || !ctx || beatZero == null) return;
+    if (!ctx || beatZero == null) return;
+    if (endAudioRef.current != null && ctx.currentTime > endAudioRef.current) {
+      return;
+    }
     const atMs = midiAtMs(ctx.currentTime, beatZero);
     if (atMs < -SLICE_EARLY_MS) return;
     events.current = [...events.current, { midi: note, atMs }];
@@ -92,10 +95,10 @@ export function SliceClient({
     try {
       const ctx = await context();
       signal.throwIfAborted();
-      const beatMs = 60000 / tempo;
+      const beat = beatMs(clampTempo(tempo));
       await Promise.all(
         slice.notes.map((note) =>
-          wait(note.startBeat * beatMs, signal).then(() => tone(ctx, note.midi)),
+          wait(note.startBeat * beat, signal).then(() => tone(ctx, note.midi)),
         ),
       );
     } catch (error) {
@@ -117,22 +120,27 @@ export function SliceClient({
     beatZeroAudioRef.current = beatZeroAudio;
     const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
     const endAudio = beatZeroAudio + (lastBeat * beat + SLICE_LATE_TAIL_MS) / 1000;
-    const collectAudio = beatZeroAudio - SLICE_EARLY_MS / 1000;
+    endAudioRef.current = endAudio;
+    const lastClick = Math.floor((endAudio - origin) * 1000 / beat);
     if (audible) {
-      for (let i = 0; i <= COUNT_IN_BEATS + lastBeat; i += 1) {
-        click(ctx, i % 4 === 0, origin + (i * beat) / 1000);
+      for (let i = 0; i <= lastClick; i += 1) {
+        click(ctx, i % COUNT_IN_BEATS === 0, origin + (i * beat) / 1000);
       }
     }
     await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
       const frame = () => {
         if (signal.aborted) {
-          reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+          onAbort();
           return;
         }
         const now = ctx.currentTime;
-        if (now >= collectAudio) collectingRef.current = true;
         setPlayhead(beatFromElapsed((now - origin) * 1000, bpm) - COUNT_IN_BEATS);
         if (now >= endAudio) {
+          signal.removeEventListener("abort", onAbort);
           resolve();
           return;
         }
@@ -140,10 +148,6 @@ export function SliceClient({
       };
       tickRef.current = window.requestAnimationFrame(frame);
     });
-    stopTick();
-    collectingRef.current = false;
-    beatZeroAudioRef.current = null;
-    setPlayhead(null);
     const statuses = judgeSlice(
       slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
       events.current,
@@ -151,6 +155,13 @@ export function SliceClient({
     );
     setResults(statuses);
     setJudged(true);
+  }
+
+  function clearPulse() {
+    stopTick();
+    beatZeroAudioRef.current = null;
+    endAudioRef.current = null;
+    if (alive.current) setPlayhead(null);
   }
 
   async function saveAttempt() {
@@ -183,7 +194,6 @@ export function SliceClient({
     if (runningRef.current) return;
     const signal = beginRun();
     runningRef.current = true;
-    collectingRef.current = false;
     setRunning(true);
     setFinished(false);
     setJudged(false);
@@ -194,8 +204,7 @@ export function SliceClient({
       if (signal.aborted || !alive.current) return;
       setSaveError("The sound could not start.");
     } finally {
-      stopTick();
-      collectingRef.current = false;
+      clearPulse();
       runningRef.current = false;
       if (alive.current) setRunning(false);
     }
@@ -212,9 +221,8 @@ export function SliceClient({
     return () => {
       alive.current = false;
       runAbort.current?.abort();
-      collectingRef.current = false;
       runningRef.current = false;
-      stopTick();
+      clearPulse();
       void audio.current?.close();
     };
   }, []);
@@ -231,11 +239,7 @@ export function SliceClient({
   return (
     <main>
       <h1>{slice.title}</h1>
-      {playhead != null && countInNumber(playhead) != null ? (
-        <p className="count-in" aria-live="polite">
-          {countInNumber(playhead)}
-        </p>
-      ) : null}
+      {playhead != null ? <CountIn beat={playhead} /> : null}
       <Staff notes={slice.notes} clef={clef} playheadBeat={playhead} />
       <label>
         Tempo
@@ -275,7 +279,7 @@ export function SliceClient({
             running &&
             status === "late" &&
             (playhead ?? -1) <
-            startBeat + SLICE_CORRECT_AFTER_MS / (60000 / tempo)
+            startBeat + SLICE_CORRECT_AFTER_MS / beatMs(clampTempo(tempo))
           ) {
             return null;
           }
@@ -289,6 +293,16 @@ export function SliceClient({
         <Link href="/">Back to practice</Link>
       ) : null}
     </main>
+  );
+}
+
+function CountIn({ beat }: { beat: number }) {
+  const count = countInNumber(beat);
+  if (count == null) return null;
+  return (
+    <p className="count-in" aria-live="polite">
+      {count}
+    </p>
   );
 }
 
