@@ -20,7 +20,7 @@ export function mockTutorReply(): TutorReply {
   if (attempt.passed) {
     return {
       available: true,
-      speech: `That phrase passed at ${Math.round(attempt.score * 100)} percent. Ready for the next open task?`,
+      speech: `That phrase passed at ${Math.round(attempt.score * 100)} percent. What felt easiest in that phrase?`,
       task: proposed,
       attemptId: attempt.id,
     };
@@ -28,7 +28,7 @@ export function mockTutorReply(): TutorReply {
   const names = weak.map((item) => item.name).join(", ") || "a few notes";
   return {
     available: true,
-    speech: `The judge marked ${names}. Try the proposed drill, then play the phrase again.`,
+    speech: `The judge marked ${names}. ${weak.some((item) => item.status === "late") ? "Which of those notes felt late?" : "Which of those notes felt wrong?"} Try the proposed drill, then play the phrase again.`,
     task: proposed,
     attemptId: attempt.id,
   };

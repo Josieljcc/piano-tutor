@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { TUTOR_TOOL_DEFS, runTutorLoop } from "../src/server/tutor/loop";
+import { TUTOR_TOOLS } from "../src/server/tutor/tools";
+
+describe("tutor tool loop", () => {
+  it("exposes only the closed tutor tools", () => {
+    expect(TUTOR_TOOL_DEFS.map((tool) => tool.function.name)).toEqual([
+      ...TUTOR_TOOLS,
+    ]);
+    expect(JSON.stringify(TUTOR_TOOL_DEFS)).not.toContain("grade_note");
+  });
+
+  it("runs a tool call, then keeps the spoken question and proposed task", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "get_last_attempt", arguments: "{}" },
+          },
+        ],
+      },
+      {
+        tool_calls: [
+          {
+            id: "call-2",
+            function: {
+              name: "propose_task",
+              arguments: JSON.stringify({ kind: "pitch_drill", midi: 60 }),
+            },
+          },
+        ],
+      },
+      {
+        content:
+          "The judge marked Middle C late. Which finger felt late on Middle C?",
+      },
+    ];
+    let index = 0;
+    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    expect(reply.speech).toContain("?");
+    expect(reply.task).toEqual({ kind: "pitch_drill", midi: 60 });
+  });
+
+  it("ignores a task hidden in spoken JSON", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "get_last_attempt", arguments: "{}" },
+          },
+        ],
+      },
+      {
+        content:
+          '{"speech":"Ready?","task":{"kind":"pitch_drill","midi":60}}',
+      },
+    ];
+    let index = 0;
+    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    expect(reply.speech).toContain("Ready?");
+    expect(reply.task).toBeNull();
+  });
+
+  it("asks the model to speak after an empty truncated turn", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "get_last_attempt", arguments: "{}" },
+          },
+        ],
+      },
+      { content: "", finish_reason: "length" },
+      { content: "Every note was correct. What felt easiest?" },
+    ];
+    let index = 0;
+    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    expect(reply.speech).toBe("Every note was correct. What felt easiest?");
+  });
+
+  it("rejects a grading tool inside the loop", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "grade_note", arguments: "{}" },
+          },
+        ],
+      },
+      { content: "Play the phrase again when you are ready." },
+    ];
+    let index = 0;
+    const seen: string[] = [];
+    await runTutorLoop(async (messages) => {
+      const last = messages[messages.length - 1];
+      if (last && "content" in last && typeof last.content === "string") {
+        seen.push(last.content);
+      }
+      return turns[index++] ?? { content: "" };
+    });
+    expect(seen.some((text) => text.includes("Unknown tool."))).toBe(true);
+  });
+});
