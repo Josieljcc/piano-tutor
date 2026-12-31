@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { taskHref } from "@/lib/taskHref";
 import type { TutorReply } from "@/server/tutor/schema";
@@ -45,7 +46,7 @@ export function TutorPanel({ active }: { active: boolean }) {
       <p>{reply.speech}</p>
       {href ? (
         <p>
-          <a href={href}>Practice the proposed task</a>
+          <Link href={href}>Practice the proposed task</Link>
         </p>
       ) : null}
     </section>

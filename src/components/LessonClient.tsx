@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
@@ -120,7 +121,7 @@ export function LessonClient({
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={persist && saved && !saveError} />
-      {done ? <a href="/">Back to practice</a> : null}
+      {done ? <Link href="/">Back to practice</Link> : null}
     </main>
   );
 }

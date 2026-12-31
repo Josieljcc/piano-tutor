@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { catalogProgress } from "@/server/unlock";
 import { completedMap } from "@/server/store";
 
@@ -21,7 +22,9 @@ export default function HomePage() {
               <div className="muted">
                 {lesson.passed ? "Passed" : lesson.open ? "Open" : "Locked"}
               </div>
-              {lesson.open ? <a href={`/lesson/${lesson.id}`}>Open lesson</a> : null}
+              {lesson.open ? (
+                <Link href={`/lesson/${lesson.id}`}>Open lesson</Link>
+              ) : null}
             </article>
           ))}
         </div>
@@ -35,7 +38,9 @@ export default function HomePage() {
               <div className="muted">
                 {slice.passed ? "Passed" : slice.open ? "Open" : "Locked"}
               </div>
-              {slice.open ? <a href={`/slice/${slice.id}`}>Open slice</a> : null}
+              {slice.open ? (
+                <Link href={`/slice/${slice.id}`}>Open slice</Link>
+              ) : null}
             </article>
           ))}
         </div>

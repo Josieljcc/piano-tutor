@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
@@ -204,7 +205,7 @@ export function SliceClient({
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
-      <a href="/">Back to practice</a>
+      <Link href="/">Back to practice</Link>
     </main>
   );
 }
