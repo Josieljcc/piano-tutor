@@ -14,6 +14,8 @@ import { judgeSlice } from "@/server/judge/judge";
 import {
   SLICE_EARLY_MS,
   SLICE_LATE_TAIL_MS,
+  passed,
+  score,
   type Status,
 } from "@/server/judge/rules";
 
@@ -265,6 +267,12 @@ export function SliceClient({
           return <span key={i}> {statusWord(status)}</span>;
         })}
       </p>
+      {!running && results.length === slice.notes.length ? (
+        <p>
+          {passed(results) ? "Passed" : "Not passed"} ·{" "}
+          {Math.round(score(results) * 100)} percent on time
+        </p>
+      ) : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
       {!running && (results.length === 0 || finished || saveError) ? (

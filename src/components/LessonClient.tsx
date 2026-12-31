@@ -11,7 +11,7 @@ import { ensureAudio, tone } from "@/lib/audio";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
-import { LESSON_LATE_MS, type Status } from "@/server/judge/rules";
+import { LESSON_LATE_MS, passed, score, type Status } from "@/server/judge/rules";
 
 export function LessonClient({
   lesson,
@@ -131,6 +131,12 @@ export function LessonClient({
           <span key={i}> {statusWord(status)}</span>
         ))}
       </p>
+      {done ? (
+        <p>
+          {passed(results) ? "Passed" : "Not passed"} ·{" "}
+          {Math.round(score(results) * 100)} percent on time
+        </p>
+      ) : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={persist && saved && !saveError} />
       {done && (!persist || saved || saveError) ? (
