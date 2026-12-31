@@ -46,7 +46,7 @@ Two-bar slices: phrases 1-4 for each hand, then hands together, then the full sc
 
 Default tempos: 60 BPM hands apart, 52 BPM hands together, adjustable 32-140.
 
-Right-hand slices open after the treble-clef lesson. Left-hand slices open after the bass-clef lesson. Hands-together slices open after the matching separate-hand slices.
+Each two-bar phrase opens in order: right hand, then left hand, then hands together. The next phrase opens after hands together on the current phrase. Right-hand slices also need the treble-clef lesson. Left-hand slices also need the bass-clef lesson. The full score opens after hands together on phrase 4. Passing never locks a slice again.
 
 ## Judge
 
