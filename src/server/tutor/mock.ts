@@ -1,0 +1,35 @@
+import { getLastAttempt, getWeakSpots, listAllowedTasks, proposeTask } from "./tools";
+import type { TutorReply } from "./schema";
+
+export type { TutorReply };
+
+export function mockTutorReply(): TutorReply {
+  const attempt = getLastAttempt();
+  if (!attempt) {
+    return {
+      available: true,
+      speech: "Play a lesson or a slice first. I will talk after the phrase.",
+      task: null,
+      attemptId: null,
+    };
+  }
+  const weak = getWeakSpots();
+  const task = listAllowedTasks()[0] ?? null;
+  const accepted = task ? proposeTask(task) : null;
+  const proposed = accepted && !("error" in accepted) ? accepted : null;
+  if (attempt.passed) {
+    return {
+      available: true,
+      speech: `That phrase passed at ${Math.round(attempt.score * 100)} percent. Ready for the next open task?`,
+      task: proposed,
+      attemptId: attempt.id,
+    };
+  }
+  const names = weak.map((item) => item.name).join(", ") || "a few notes";
+  return {
+    available: true,
+    speech: `The judge marked ${names}. Try the proposed drill, then play the phrase again.`,
+    task: proposed,
+    attemptId: attempt.id,
+  };
+}

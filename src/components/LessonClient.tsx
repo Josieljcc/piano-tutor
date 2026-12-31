@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
+import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
 import { ensureAudio, tone } from "@/lib/audio";
 import { noteName, statusWord } from "@/lib/notes";
@@ -10,11 +11,18 @@ import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
 import { LESSON_LATE_MS, type Status } from "@/server/judge/rules";
 
-export function LessonClient({ lesson }: { lesson: Lesson }) {
+export function LessonClient({
+  lesson,
+  persist = true,
+}: {
+  lesson: Lesson;
+  persist?: boolean;
+}) {
   const midi = useMidi();
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Status[]>([]);
   const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const answers = useRef<LessonAnswer[]>([]);
   const doneRef = useRef(false);
@@ -31,6 +39,7 @@ export function LessonClient({ lesson }: { lesson: Lesson }) {
   async function finish(next: LessonAnswer[]) {
     doneRef.current = true;
     setDone(true);
+    if (!persist) return;
     try {
       const response = await fetch(`/api/lessons/${lesson.id}/attempts`, {
         method: "POST",
@@ -43,6 +52,7 @@ export function LessonClient({ lesson }: { lesson: Lesson }) {
       }
       const body = (await response.json()) as { results: Status[] };
       setResults(body.results);
+      setSaved(true);
     } catch {
       setSaveError("The attempt could not be saved.");
     }
@@ -109,6 +119,7 @@ export function LessonClient({ lesson }: { lesson: Lesson }) {
         ))}
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
+      <TutorPanel active={persist && saved && !saveError} />
       {done ? <a href="/">Back to practice</a> : null}
     </main>
   );
