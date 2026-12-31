@@ -82,6 +82,7 @@ export function SliceClient({
   }
 
   async function listen() {
+    if (runningRef.current) return;
     const signal = beginRun();
     try {
       const ctx = await context();

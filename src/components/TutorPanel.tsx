@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { TASK_EVENT } from "./SliceSession";
 import { taskHref } from "@/lib/taskHref";
 import type { TutorReply } from "@/server/tutor/schema";
 
 export function TutorPanel({ active }: { active: boolean }) {
   const [reply, setReply] = useState<TutorReply | null>(null);
+  const [restart] = useState(() => Date.now());
 
   useEffect(() => {
     if (!active) {
@@ -41,23 +41,16 @@ export function TutorPanel({ active }: { active: boolean }) {
   if (!active) return null;
   if (!reply) return <p className="muted">The tutor is reading the judge result.</p>;
   const href = reply.task ? taskHref(reply.task, reply.attemptId) : null;
+  const practiceHref = href
+    ? `${href}${href.includes("?") ? "&" : "?"}restart=${restart}`
+    : null;
   return (
     <section className="panel">
       <h2>Tutor</h2>
       <p>{reply.speech}</p>
-      {href ? (
+      {practiceHref ? (
         <p>
-          <Link
-            href={href}
-            onClick={(event) => {
-              if (`${window.location.pathname}${window.location.search}` === href) {
-                event.preventDefault();
-                window.dispatchEvent(new Event(TASK_EVENT));
-              }
-            }}
-          >
-            Practice the proposed task
-          </Link>
+          <Link href={practiceHref}>Practice the proposed task</Link>
         </p>
       ) : null}
     </section>

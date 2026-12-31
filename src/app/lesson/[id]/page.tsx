@@ -8,11 +8,14 @@ export const dynamic = "force-dynamic";
 
 export default async function LessonPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ restart?: string }>;
 }) {
   const { id } = await params;
+  const { restart } = await searchParams;
   const lesson = lessonById(id);
   if (!lesson || !lessonOpen(lesson, completedMap("lesson"))) notFound();
-  return <LessonClient key={lesson.id} lesson={lesson} />;
+  return <LessonClient key={`${lesson.id}:${restart ?? ""}`} lesson={lesson} />;
 }
