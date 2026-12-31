@@ -8,8 +8,9 @@ import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
-import { ensureAudio, TONE_MS, tone } from "@/lib/audio";
+import { ensureAudio, tone } from "@/lib/audio";
 import { lessonElapsedMs, lessonTimeoutOpen } from "@/lib/lessonClock";
+import { lessonView } from "@/lib/lessonView";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
@@ -43,7 +44,6 @@ export function LessonClient({
   const started = useRef(Date.now());
   const audio = useRef<AudioContext | null>(null);
   const alive = useRef(true);
-  const listenTimer = useRef<number | null>(null);
   const flashTimer = useRef<number | null>(null);
   const current = lesson.steps[index];
 
@@ -135,10 +135,6 @@ export function LessonClient({
   const keys = useHeldKeys(attack);
 
   function clearListen() {
-    if (listenTimer.current != null) {
-      window.clearTimeout(listenTimer.current);
-      listenTimer.current = null;
-    }
     setListenMidi(null);
     keys.clearListen();
   }
@@ -150,12 +146,10 @@ export function LessonClient({
     clearListen();
     await hear(note);
     setListenMidi(note);
-    keys.listenHold(note);
-    listenTimer.current = window.setTimeout(() => {
+    keys.listenHold(note, () => {
       if (!alive.current) return;
       setListenMidi(null);
-      listenTimer.current = null;
-    }, TONE_MS);
+    });
   }
 
   useEffect(() => {
@@ -178,30 +172,18 @@ export function LessonClient({
     alive.current = true;
     return () => {
       alive.current = false;
-      if (listenTimer.current != null) window.clearTimeout(listenTimer.current);
       clearFlashTimer();
       void audio.current?.close();
     };
   }, []);
 
-  const view = flash
-    ? {
-        midi: flash.midi,
-        highlight: listenMidi === flash.midi,
-        status: flash.status,
-        guide: lesson.showGuide ? flash.midi : null,
-        judged:
-          flash.played == null
-            ? []
-            : [{ midi: flash.played, status: flash.status }],
-      }
-    : {
-        midi: current ?? 60,
-        highlight: true,
-        status: null,
-        guide: lesson.showGuide ? current : null,
-        judged: [] as { midi: number; status: Status }[],
-      };
+  const view = lessonView({
+    current,
+    flash,
+    listenMidi,
+    showGuide: lesson.showGuide,
+    lastMidi: lesson.steps[lesson.steps.length - 1],
+  });
 
   return (
     <main>
@@ -216,7 +198,7 @@ export function LessonClient({
         currentIndexes={view.highlight ? [0] : undefined}
         statuses={view.status ? [view.status] : undefined}
       />
-      {lesson.showName ? <p>{noteName(view.midi)}</p> : null}
+      {lesson.showName && view.showName ? <p>{noteName(view.midi)}</p> : null}
       <button type="button" onClick={() => void listen()}>
         Listen
       </button>

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { keyClass, staffInk } from "../src/lib/feedback";
 import {
-  keyClass,
+  judgeSliceMatch,
   sliceJudgedKeys,
   sliceStaffStatuses,
-  staffInk,
-} from "../src/lib/feedback";
-import { judgeSliceMatch } from "../src/server/judge/judge";
+} from "../src/server/judge/judge";
 import {
   holdListen,
   holdNote,
@@ -75,49 +74,49 @@ describe("slice staff statuses", () => {
 
   it("hides a premature late while the window is still open", () => {
     expect(
-      sliceStaffStatuses({
+      sliceStaffStatuses(
         notes,
-        match: judgeSliceMatch(notes, [], 60),
-        playheadBeat: 0.2,
-        tempoBpm: 60,
-        running: true,
-      }),
+        judgeSliceMatch(notes, [], 60),
+        0.2,
+        60,
+        true,
+      ),
     ).toEqual([null, null]);
   });
 
   it("keeps a late attack visible while the window is still open", () => {
     expect(
-      sliceStaffStatuses({
+      sliceStaffStatuses(
         notes,
-        match: judgeSliceMatch(notes, [{ midi: 64, atMs: 751 }], 60),
-        playheadBeat: 0.76,
-        tempoBpm: 60,
-        running: true,
-      })[0],
+        judgeSliceMatch(notes, [{ midi: 64, atMs: 751 }], 60),
+        0.76,
+        60,
+        true,
+      )[0],
     ).toBe("late");
   });
 
   it("shows late after the window closes with no attack", () => {
     expect(
-      sliceStaffStatuses({
+      sliceStaffStatuses(
         notes,
-        match: judgeSliceMatch(notes, [], 60),
-        playheadBeat: 0.9,
-        tempoBpm: 60,
-        running: true,
-      })[0],
+        judgeSliceMatch(notes, [], 60),
+        0.9,
+        60,
+        true,
+      )[0],
     ).toBe("late");
   });
 
   it("hides unmatched late while a run has no playhead yet", () => {
     expect(
-      sliceStaffStatuses({
+      sliceStaffStatuses(
         notes,
-        match: judgeSliceMatch(notes, [], 60),
-        playheadBeat: null,
-        tempoBpm: 60,
-        running: true,
-      }),
+        judgeSliceMatch(notes, [], 60),
+        null,
+        60,
+        true,
+      ),
     ).toEqual([null, null]);
   });
 });

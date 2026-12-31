@@ -9,16 +9,16 @@ import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
 import { click, ensureAudio, TONE_MS, tone } from "@/lib/audio";
-import { sliceJudgedKeys, sliceStaffStatuses } from "@/lib/feedback";
 import { beatFromElapsed, beatMs, countInNumber, midiAtMs } from "@/lib/pulse";
 import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
-import { judgeSliceMatch, type SliceMatch } from "@/server/judge/judge";
 import {
-  SLICE_EARLY_MS,
-  SLICE_LATE_TAIL_MS,
-  type Status,
-} from "@/server/judge/rules";
+  judgeSliceMatch,
+  sliceJudgedKeys,
+  sliceStaffStatuses,
+  type SliceMatch,
+} from "@/server/judge/judge";
+import { SLICE_EARLY_MS, SLICE_LATE_TAIL_MS } from "@/server/judge/rules";
 
 export function SliceClient({
   slice,
@@ -51,7 +51,7 @@ export function SliceClient({
   const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
   const alive = useRef(true);
-  const listenTimers = useRef<number[]>([]);
+  const listenGen = useRef(0);
   const tempoRef = useRef(tempo);
   tempoRef.current = tempo;
 
@@ -94,8 +94,6 @@ export function SliceClient({
   }
 
   function clearListen() {
-    for (const timer of listenTimers.current) window.clearTimeout(timer);
-    listenTimers.current = [];
     if (!alive.current) return;
     setListenIndexes([]);
     setListening(false);
@@ -106,17 +104,17 @@ export function SliceClient({
     setListenIndexes((current) =>
       current.includes(index) ? current : [...current, index],
     );
-    keys.listenHold(note);
-    const timer = window.setTimeout(() => {
+    keys.listenHold(note, () => {
       if (!alive.current) return;
       setListenIndexes((current) => current.filter((item) => item !== index));
-    }, TONE_MS);
-    listenTimers.current.push(timer);
+    });
   }
 
   async function listen() {
     if (runningRef.current) return;
     const signal = beginRun();
+    const gen = listenGen.current + 1;
+    listenGen.current = gen;
     clearListen();
     setListening(true);
     try {
@@ -132,8 +130,9 @@ export function SliceClient({
         ),
       );
       await wait(TONE_MS, signal);
-      if (alive.current) setListening(false);
+      if (alive.current && listenGen.current === gen) setListening(false);
     } catch (error) {
+      if (listenGen.current !== gen) return;
       clearListen();
       if (signal.aborted) return;
       throw error;
@@ -219,12 +218,8 @@ export function SliceClient({
         if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
-      const body = (await response.json()) as { results: Status[] };
       notifyCatalogChanged();
       if (!alive.current) return;
-      setMatch((current) =>
-        current ? { ...current, notes: body.results } : current,
-      );
       setFinished(true);
     } catch {
       if (alive.current) setSaveError("The attempt could not be saved.");
@@ -276,17 +271,19 @@ export function SliceClient({
     slice.hand === "lh" ? "bass" : slice.hand === "both" ? "grand" : "treble";
   const staffStatuses = listening
     ? undefined
-    : sliceStaffStatuses({
-        notes: slice.notes.map((note) => ({
-          midi: note.midi,
-          startBeat: note.startBeat,
-        })),
-        match,
-        playheadBeat: playhead,
-        tempoBpm: clampTempo(tempo),
-        running,
-      });
-  const judgedKeys = listening ? [] : sliceJudgedKeys(match);
+    : match
+      ? sliceStaffStatuses(
+          slice.notes.map((note) => ({
+            midi: note.midi,
+            startBeat: note.startBeat,
+          })),
+          match,
+          playhead,
+          clampTempo(tempo),
+          running,
+        )
+      : [];
+  const judgedKeys = listening || !match ? [] : sliceJudgedKeys(match);
   const results = match?.notes ?? [];
 
   return (

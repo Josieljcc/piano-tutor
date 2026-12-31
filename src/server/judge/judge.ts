@@ -113,6 +113,22 @@ export function sliceStaffStatuses(
   });
 }
 
+export function sliceJudgedKeys(
+  match: SliceMatch,
+): { midi: number; status: Status }[] {
+  const judged: { midi: number; status: Status }[] = [];
+  for (const attack of match.attacks) {
+    if (!attack.status) continue;
+    const existing = judged.find((item) => item.midi === attack.midi);
+    if (!existing) {
+      judged.push({ midi: attack.midi, status: attack.status });
+      continue;
+    }
+    if (attack.assigned != null) existing.status = attack.status;
+  }
+  return judged;
+}
+
 function sliceMatch(
   events: SliceEvent[],
   out: Status[],

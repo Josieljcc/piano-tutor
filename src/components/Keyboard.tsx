@@ -95,12 +95,13 @@ function Key({
       className={`${keyClass({ midi, held, lit, judged: status })} ${className}`}
       style={{ left: `${left}px` }}
       aria-label={noteName(midi)}
-      onMouseDown={() => {
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
         pressed.current = true;
         onNote(midi);
       }}
-      onMouseUp={release}
-      onMouseLeave={release}
+      onPointerUp={release}
+      onPointerCancel={release}
       onClick={(event) => {
         if (event.detail !== 0) return;
         onNote(midi);

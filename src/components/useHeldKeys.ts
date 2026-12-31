@@ -56,11 +56,12 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
     mouseUp(note: number) {
       setMouseHeld((held) => releaseNote(held, note));
     },
-    listenHold(note: number) {
+    listenHold(note: number, onEnd?: () => void) {
       setListenHeld((held) => holdListen(held, note));
       const timer = window.setTimeout(() => {
         if (!alive.current) return;
         setListenHeld((held) => releaseListen(held, note));
+        onEnd?.();
       }, TONE_MS);
       listenTimers.current.push(timer);
     },
