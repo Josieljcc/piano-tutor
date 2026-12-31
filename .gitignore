@@ -1,0 +1,12 @@
+node_modules/
+.next/
+dist/
+coverage/
+data/
+.env
+.env.*
+!.env.example
+*.log
+native/midi-win/*.exe
+.DS_Store
+Thumbs.db
