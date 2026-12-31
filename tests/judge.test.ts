@@ -48,8 +48,12 @@ describe("slice judge", () => {
     expect(judgeSlice(notes, [{ midi: 64, atMs: -100 }], 60)[0]).toBe("correct");
   });
 
-  it("marks a right pitch after 650 ms late", () => {
-    expect(judgeSlice(notes, [{ midi: 64, atMs: 700 }], 60)[0]).toBe("late");
+  it("marks a right pitch at 750 ms correct", () => {
+    expect(judgeSlice(notes, [{ midi: 64, atMs: 750 }], 60)[0]).toBe("correct");
+  });
+
+  it("marks a right pitch after 750 ms late", () => {
+    expect(judgeSlice(notes, [{ midi: 64, atMs: 751 }], 60)[0]).toBe("late");
   });
 
   it("marks an unmatched pitch wrong", () => {

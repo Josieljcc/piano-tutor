@@ -20,7 +20,8 @@ describe("agent environment", () => {
     expect(spec).toContain("Ode to Joy");
     expect(spec).toContain("3000 ms");
     expect(spec).toContain("200 ms before the beat");
-    expect(spec).toContain("650 ms after the beat");
+    expect(spec).toContain("750 ms after the beat");
+    expect(judgeRule).toContain("750 ms after the beat");
     expect(spec).toContain("closes when the next chord opens");
     expect(judgeRule).toContain("3000 ms");
     expect(judgeRule).toContain("200 ms early");
