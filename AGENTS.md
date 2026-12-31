@@ -39,11 +39,12 @@ If LM Studio is down, the app and judge still run. The tutor panel reports that 
 
 1. Read the spec slice and relevant ADRs.
 2. Work on a branch. Do not push to `main`. Do not force-push.
-3. Commit and continue planned work without waiting for a new prompt.
-4. Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm eval`.
-5. Before a pull request, run Thermos: both the review pass and the code-quality pass, in this Cursor session. Do not use the local 4B model for code review.
-6. Open the pull request as a draft while work is in progress. When it is ready, comment `@coderabbitai review` if CodeRabbit is installed.
-7. Merge when required CI is green and no blocking review remains. Notify Josiel only if a check fails or the plan changes.
+3. Keep each pull request small and reviewable: one concern, a readable diff, and a short English summary Josiel can review if needed.
+4. Commit and continue planned work without waiting for a new prompt.
+5. Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm eval`.
+6. Before a pull request, run Thermos: both the review pass and the code-quality pass, in this Cursor session. Do not use the local 4B model for code review.
+7. Open the pull request as a draft while work is in progress. When it is ready, comment `@coderabbitai review` if CodeRabbit is installed.
+8. Merge when required CI is green and no blocking review remains. Notify Josiel only if a check fails or the plan changes.
 
 The first pull request is environment only: this contract, rules, spec, ADRs, CI, and README. No piano screen.
 

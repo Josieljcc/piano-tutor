@@ -16,6 +16,7 @@ describe("agent environment", () => {
 
     expect(agents).toContain("Code judges MIDI");
     expect(agents).toContain("127.0.0.1");
+    expect(agents).toContain("small and reviewable");
     expect(spec).toContain("Ode to Joy");
     expect(spec).toContain("3000 ms");
     expect(spec).toContain("200 ms before the beat");
