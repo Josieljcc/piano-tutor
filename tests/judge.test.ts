@@ -79,7 +79,7 @@ describe("slice judge", () => {
         ],
         60,
       ),
-    ).toEqual({
+    ).toMatchObject({
       notes: ["correct", "correct"],
       events: ["correct", "wrong", "correct"],
       assigned: [0, null, 1],

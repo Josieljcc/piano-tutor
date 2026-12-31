@@ -1,12 +1,5 @@
 import type { Status } from "../server/judge/rules";
-import {
-  judgeSliceMatch,
-  sliceBeatToMs,
-  sliceClusters,
-  sliceWindowClosed,
-  type SliceEvent,
-  type SliceNote,
-} from "../server/judge/judge";
+import type { SliceEvent, SliceMatch } from "../server/judge/judge";
 
 export function keyClass(input: {
   midi: number;
@@ -25,56 +18,49 @@ export function staffInk(input: {
   current: boolean;
   status?: Status | null;
 }): string {
-  if (input.current) return "#7dd3a7";
   if (input.status === "wrong") return "#e07a7a";
   if (input.status === "late") return "#d3b07d";
-  if (input.status === "correct") return "#7dd3a7";
+  if (input.current || input.status === "correct") return "#7dd3a7";
   return "currentColor";
 }
 
 export function sliceStaffStatuses(input: {
-  notes: SliceNote[];
-  results: Status[];
-  events: SliceEvent[];
+  match: SliceMatch | null;
   playheadBeat: number | null;
   tempoBpm: number;
   running: boolean;
 }): (Status | null)[] {
-  const { notes, results, events, playheadBeat, tempoBpm, running } = input;
-  if (results.length === 0) return notes.map(() => null);
-  if (!running || playheadBeat == null) {
-    return notes.map((_, index) => results[index] ?? null);
-  }
-  const match = judgeSliceMatch(notes, events, tempoBpm);
-  const clusters = sliceClusters(notes, tempoBpm);
-  const nowMs = sliceBeatToMs(playheadBeat, tempoBpm);
-  return notes.map((_, index) => {
-    const status = results[index] ?? null;
-    if (status == null || status !== "late") return status;
+  const { match, playheadBeat, tempoBpm, running } = input;
+  if (!match) return [];
+  if (!running || playheadBeat == null) return match.notes;
+  const nowMs = Math.round((playheadBeat * 60000) / tempoBpm);
+  return match.notes.map((status, index) => {
+    if (status !== "late") return status;
     if (match.assigned.includes(index)) return "late";
-    const cluster = clusters.find((item) =>
-      item.notes.some((entry) => entry.index === index),
-    );
-    if (!cluster) return status;
-    return sliceWindowClosed(nowMs, cluster) ? "late" : null;
+    const closed = match.inclusive[index]
+      ? nowMs > match.closeMs[index]
+      : nowMs >= match.closeMs[index];
+    return closed ? "late" : null;
   });
 }
 
 export function sliceJudgedKeys(input: {
-  notes: SliceNote[];
+  match: SliceMatch | null;
   events: SliceEvent[];
-  tempoBpm: number;
 }): { midi: number; status: Status }[] {
-  const { notes, events, tempoBpm } = input;
-  if (events.length === 0) return [];
-  const match = judgeSliceMatch(notes, events, tempoBpm);
+  const { match, events } = input;
+  if (!match || events.length === 0) return [];
   const judged: { midi: number; status: Status }[] = [];
   events.forEach((event, index) => {
     const status = match.events[index];
     if (!status) return;
+    const assigned = match.assigned[index] != null;
     const existing = judged.find((item) => item.midi === event.midi);
-    if (existing) existing.status = status;
-    else judged.push({ midi: event.midi, status });
+    if (!existing) {
+      judged.push({ midi: event.midi, status });
+      return;
+    }
+    if (assigned) existing.status = status;
   });
   return judged;
 }

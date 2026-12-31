@@ -101,6 +101,11 @@ function Key({
       }}
       onMouseUp={release}
       onMouseLeave={release}
+      onClick={(event) => {
+        if (event.detail !== 0) return;
+        onNote(midi);
+        onRelease?.(midi);
+      }}
     >
       {face}
     </button>

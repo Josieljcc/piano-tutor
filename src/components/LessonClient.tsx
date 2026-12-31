@@ -7,15 +7,9 @@ import { Keyboard } from "./Keyboard";
 import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
+import { useHeldKeys } from "./useHeldKeys";
 import { useMidi } from "./MidiProvider";
 import { ensureAudio, TONE_MS, tone } from "@/lib/audio";
-import {
-  holdListen,
-  holdNote,
-  releaseListen,
-  releaseNote,
-  unionHeld,
-} from "@/lib/heldNotes";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
@@ -37,14 +31,12 @@ export function LessonClient({
   persist?: boolean;
 }) {
   const midi = useMidi();
+  const keys = useHeldKeys();
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Status[]>([]);
   const [done, setDone] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [mouseHeld, setMouseHeld] = useState<number[]>([]);
-  const [midiHeld, setMidiHeld] = useState<number[]>([]);
-  const [listenHeld, setListenHeld] = useState<number[]>([]);
   const [listenOn, setListenOn] = useState(false);
   const [flash, setFlash] = useState<Flash | null>(null);
   const answers = useRef<LessonAnswer[]>([]);
@@ -64,11 +56,7 @@ export function LessonClient({
   }
 
   async function finish(next: LessonAnswer[]) {
-    doneRef.current = true;
-    if (!persist) {
-      setDone(true);
-      return;
-    }
+    if (!persist) return;
     try {
       const response = await fetch(`/api/lessons/${lesson.id}/attempts`, {
         method: "POST",
@@ -76,10 +64,7 @@ export function LessonClient({
         body: JSON.stringify({ answers: next }),
       });
       if (!response.ok) {
-        if (alive.current) {
-          setDone(true);
-          setSaveError("The attempt could not be saved.");
-        }
+        if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
@@ -87,12 +72,8 @@ export function LessonClient({
       if (!alive.current) return;
       setResults(body.results);
       setSaved(true);
-      setDone(true);
     } catch {
-      if (alive.current) {
-        setDone(true);
-        setSaveError("The attempt could not be saved.");
-      }
+      if (alive.current) setSaveError("The attempt could not be saved.");
     }
   }
 
@@ -103,36 +84,39 @@ export function LessonClient({
   }
 
   function record(answer: LessonAnswer) {
-    if (doneRef.current || flashRef.current) return;
+    if (doneRef.current) return;
     const expected = lesson.steps[answers.current.length];
     if (expected == null) return;
     const next = [...answers.current, answer];
     answers.current = next;
     const judged = judgeLesson(lesson.steps.slice(0, next.length), next);
-    const status = judged[judged.length - 1];
-    flashRef.current = true;
     setResults(judged);
+    flashRef.current = true;
     setFlash({
       midi: expected,
       played: answer.kind === "note" ? answer.midi : null,
-      status,
+      status: judged[judged.length - 1],
     });
-    if (next.length >= lesson.steps.length) void finish(next);
+    if (next.length >= lesson.steps.length) {
+      doneRef.current = true;
+      setDone(true);
+      void finish(next);
+    } else {
+      setIndex(next.length);
+    }
     clearFlashTimer();
     flashTimer.current = window.setTimeout(() => {
       if (!alive.current) return;
-      flashRef.current = false;
       flashTimer.current = null;
+      flashRef.current = false;
       setFlash(null);
-      if (next.length >= lesson.steps.length) return;
-      setIndex(next.length);
       started.current = Date.now();
     }, FLASH_MS);
   }
 
   function attack(note: number) {
     void hear(note);
-    if (flashRef.current || doneRef.current) return;
+    if (doneRef.current) return;
     if (answers.current.length === 0) {
       if (note !== lesson.steps[0]) return;
       record({ kind: "note", midi: note, elapsedMs: 0 });
@@ -141,26 +125,18 @@ export function LessonClient({
     record({
       kind: "note",
       midi: note,
-      elapsedMs: Date.now() - started.current,
+      elapsedMs: flashRef.current ? 0 : Date.now() - started.current,
     });
   }
 
   function mouseDown(note: number) {
-    setMouseHeld((held) => holdNote(held, note));
+    keys.mouseDown(note);
     attack(note);
-  }
-
-  function mouseUp(note: number) {
-    setMouseHeld((held) => releaseNote(held, note));
   }
 
   function midiDown(note: number) {
-    setMidiHeld((held) => holdNote(held, note));
+    keys.midiDown(note);
     attack(note);
-  }
-
-  function midiUp(note: number) {
-    setMidiHeld((held) => releaseNote(held, note));
   }
 
   function clearListen() {
@@ -169,19 +145,19 @@ export function LessonClient({
       listenTimer.current = null;
     }
     setListenOn(false);
-    setListenHeld([]);
+    keys.clearListen();
   }
 
   async function listen() {
     if (current == null) return;
-    const note = current;
+    const note = flash?.midi ?? current;
     clearListen();
     await hear(note);
     setListenOn(true);
-    setListenHeld((held) => holdListen(held, note));
+    keys.listenDown(note);
     listenTimer.current = window.setTimeout(() => {
       if (!alive.current) return;
-      setListenHeld((held) => releaseListen(held, note));
+      keys.listenUp(note);
       setListenOn(false);
       listenTimer.current = null;
     }, TONE_MS);
@@ -209,7 +185,7 @@ export function LessonClient({
   useEffect(() => {
     return midi.subscribe((note, on) => {
       if (on) midiDown(note);
-      else midiUp(note);
+      else keys.midiUp(note);
     });
   }, [midi]);
 
@@ -242,7 +218,9 @@ export function LessonClient({
       <Staff
         notes={[{ midi: view.midi }]}
         clef={lesson.clef}
-        currentIndexes={view.highlight || listenOn ? [0] : undefined}
+        currentIndexes={
+          view.status ? undefined : view.highlight || listenOn ? [0] : undefined
+        }
         statuses={view.status ? [view.status] : undefined}
       />
       {lesson.showName ? <p>{noteName(view.midi)}</p> : null}
@@ -251,9 +229,9 @@ export function LessonClient({
       </button>
       <Keyboard
         onNote={mouseDown}
-        onRelease={mouseUp}
+        onRelease={keys.mouseUp}
         lit={view.guide}
-        held={unionHeld(mouseHeld, midiHeld, listenHeld)}
+        held={keys.held}
         judged={view.judged}
       />
       <p>

@@ -20,7 +20,7 @@ export type SliceEvent = {
   atMs: number;
 };
 
-export type SliceCluster = {
+type SliceCluster = {
   startMs: number;
   open: number;
   close: number;
@@ -32,6 +32,8 @@ export type SliceMatch = {
   notes: Status[];
   events: (Status | null)[];
   assigned: (number | null)[];
+  closeMs: number[];
+  inclusive: boolean[];
 };
 
 export function judgeLesson(
@@ -62,8 +64,10 @@ export function judgeSliceMatch(
   const out: Status[] = notes.map(() => "late");
   const eventStatus: (Status | null)[] = events.map(() => null);
   const assigned: (number | null)[] = events.map(() => null);
+  const closeMs = notes.map(() => 0);
+  const inclusive = notes.map(() => false);
   if (tempoBpm <= 0 || notes.length === 0) {
-    return { notes: out, events: eventStatus, assigned };
+    return { notes: out, events: eventStatus, assigned, closeMs, inclusive };
   }
 
   const clusters = sliceClusters(notes, tempoBpm);
@@ -73,6 +77,10 @@ export function judgeSliceMatch(
   for (const cluster of clusters) {
     matchPitch(cluster, events, used, matched, out, eventStatus, assigned);
     matchWrong(cluster, events, used, matched, out, eventStatus, assigned);
+    for (const note of cluster.notes) {
+      closeMs[note.index] = cluster.close;
+      inclusive[note.index] = cluster.inclusive;
+    }
   }
 
   for (let i = 0; i < events.length; i += 1) {
@@ -82,10 +90,10 @@ export function judgeSliceMatch(
     }
   }
 
-  return { notes: out, events: eventStatus, assigned };
+  return { notes: out, events: eventStatus, assigned, closeMs, inclusive };
 }
 
-export function sliceClusters(
+function sliceClusters(
   notes: SliceNote[],
   tempoBpm: number,
 ): SliceCluster[] {
@@ -131,19 +139,12 @@ export function sliceClusters(
   return clusters;
 }
 
-export function inSliceWindow(atMs: number, cluster: SliceCluster): boolean {
+function inSliceWindow(atMs: number, cluster: SliceCluster): boolean {
   if (atMs < cluster.open) return false;
   return cluster.inclusive ? atMs <= cluster.close : atMs < cluster.close;
 }
 
-export function sliceWindowClosed(
-  nowMs: number,
-  cluster: SliceCluster,
-): boolean {
-  return cluster.inclusive ? nowMs > cluster.close : nowMs >= cluster.close;
-}
-
-export function sliceBeatToMs(beat: number, tempoBpm: number): number {
+function sliceBeatToMs(beat: number, tempoBpm: number): number {
   return Math.round((beat * 60000) / tempoBpm);
 }
 

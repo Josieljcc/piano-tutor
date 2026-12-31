@@ -5,6 +5,7 @@ import {
   sliceStaffStatuses,
   staffInk,
 } from "../src/lib/feedback";
+import { judgeSliceMatch } from "../src/server/judge/judge";
 import { holdNote, releaseNote, unionHeld } from "../src/lib/heldNotes";
 
 describe("played-key feedback", () => {
@@ -32,9 +33,13 @@ describe("staff ink", () => {
     expect(staffInk({ current: false, status: "wrong" })).toBe("#e07a7a");
   });
 
-  it("highlights a sounding note even after a wrong or late verdict", () => {
-    expect(staffInk({ current: true, status: "wrong" })).toBe("#7dd3a7");
-    expect(staffInk({ current: true, status: "late" })).toBe("#7dd3a7");
+  it("highlights a sounding note when it has no judge color yet", () => {
+    expect(staffInk({ current: true })).toBe("#7dd3a7");
+  });
+
+  it("keeps a wrong or late judge color even while the note is current", () => {
+    expect(staffInk({ current: true, status: "wrong" })).toBe("#e07a7a");
+    expect(staffInk({ current: true, status: "late" })).toBe("#d3b07d");
   });
 });
 
@@ -61,9 +66,7 @@ describe("slice staff statuses", () => {
   it("hides a premature late while the window is still open", () => {
     expect(
       sliceStaffStatuses({
-        notes,
-        results: ["late", "late"],
-        events: [],
+        match: judgeSliceMatch(notes, [], 60),
         playheadBeat: 0.2,
         tempoBpm: 60,
         running: true,
@@ -74,9 +77,7 @@ describe("slice staff statuses", () => {
   it("keeps a late attack visible while the window is still open", () => {
     expect(
       sliceStaffStatuses({
-        notes,
-        results: ["late", "late"],
-        events: [{ midi: 64, atMs: 751 }],
+        match: judgeSliceMatch(notes, [{ midi: 64, atMs: 751 }], 60),
         playheadBeat: 0.76,
         tempoBpm: 60,
         running: true,
@@ -87,9 +88,7 @@ describe("slice staff statuses", () => {
   it("shows late after the window closes with no attack", () => {
     expect(
       sliceStaffStatuses({
-        notes,
-        results: ["late", "late"],
-        events: [],
+        match: judgeSliceMatch(notes, [], 60),
         playheadBeat: 0.9,
         tempoBpm: 60,
         running: true,
@@ -102,21 +101,42 @@ describe("slice judged keys", () => {
   it("colors each attacked key from the judge assignment", () => {
     expect(
       sliceJudgedKeys({
-        notes: [
-          { midi: 64, startBeat: 0 },
-          { midi: 48, startBeat: 0 },
-        ],
+        match: judgeSliceMatch(
+          [
+            { midi: 64, startBeat: 0 },
+            { midi: 48, startBeat: 0 },
+          ],
+          [
+            { midi: 64, atMs: 10 },
+            { midi: 50, atMs: 20 },
+            { midi: 48, atMs: 30 },
+          ],
+          60,
+        ),
         events: [
           { midi: 64, atMs: 10 },
           { midi: 50, atMs: 20 },
           { midi: 48, atMs: 30 },
         ],
-        tempoBpm: 60,
       }),
     ).toEqual([
       { midi: 64, status: "correct" },
       { midi: 50, status: "wrong" },
       { midi: 48, status: "correct" },
     ]);
+  });
+
+  it("keeps the assigned key color when the same pitch is tapped again", () => {
+    const notes = [{ midi: 64, startBeat: 0 }];
+    const events = [
+      { midi: 64, atMs: 10 },
+      { midi: 64, atMs: 40 },
+    ];
+    expect(
+      sliceJudgedKeys({
+        match: judgeSliceMatch(notes, events, 60),
+        events,
+      }),
+    ).toEqual([{ midi: 64, status: "correct" }]);
   });
 });
