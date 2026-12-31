@@ -40,6 +40,7 @@
 - Modify: `src/lib/audio.ts` — schedule clicks on the audio clock.
 - Modify: `src/components/SliceClient.tsx` — hide Late until 750 ms; later, audio clock, rAF playhead, count-in 4-3-2-1.
 - Create: `src/lib/feedback.ts` — key and staff class names from held notes and judge status.
+- Create: `src/lib/heldNotes.ts` — hold and release MIDI numbers.
 - Create: `tests/feedback.test.ts`.
 - Modify: `src/components/Keyboard.tsx`, `src/components/Staff.tsx`, `src/components/LessonClient.tsx`, `src/components/SliceClient.tsx`.
 - Modify: `src/app/globals.css`, `src/app/page.tsx`, lesson and slice clients — modern practice layout.
@@ -220,9 +221,10 @@ export function idleLessonKey(
 
 In `LessonClient`:
 
-- Add `const [armed, setArmed] = useState(false);`
-- Do not start the 7000 ms timeout while `armed` is false.
-- In `play(note)`: if `!armed`, call `idleLessonKey(lesson.steps[0], note)`. On `"ignore"`, still play the tone and return. On `"start"`, `setArmed(true)` and `record({ kind: "note", midi: note, elapsedMs: 0 })`.
+- Add `const [armed, setArmed] = useState(false);` and `const armedRef = useRef(false);`
+- Do not start the 7000 ms timeout while `armedRef.current` is false.
+- In `play(note)`: if `!armedRef.current`, call `idleLessonKey(lesson.steps[0], note)`. On `"ignore"`, still play the tone and return. On `"start"`, set `armedRef.current = true`, `setArmed(true)`, and `record({ kind: "note", midi: note, elapsedMs: 0 })`. MIDI callbacks must read `armedRef`, not the React state closure.
+- Browser check must include a MIDI or repeated-note path after the first key, not only the first mouse click.
 - Show: `Play Middle C on the piano to start.` using `noteName(current)`.
 - After armed, keep the current per-note clock.
 - Listen still works while idle.
@@ -373,17 +375,16 @@ export function click(
 }
 ```
 
-In `SliceClient.runTimedSlice`:
+Replace `runTimedSlice` with one audio-clock loop. Delete the count-in `wait()` steps, `startAt`, the 50 ms `setInterval`, and every `Date.now()` stamp.
 
 - Record `const origin = ctx.currentTime`.
 - Count-in beat `i` starts at `origin + i * beatMs(tempo) / 1000`.
-- Beat 0 audio time is `origin + 4 * beatMs(tempo) / 1000`. Store it in `beatZeroAudio`.
+- Beat 0 audio time is `origin + 4 * beatMs(tempo) / 1000`. Store it in `beatZeroAudio` and in `beatZeroAudioRef`.
 - Schedule every audible click with `click(ctx, accent, when)`.
 - Drive `playhead` with `requestAnimationFrame`: `beatFromElapsed((ctx.currentTime - origin) * 1000, tempo) - 4`.
 - Open collection when `ctx.currentTime >= beatZeroAudio - SLICE_EARLY_MS / 1000`.
-- Close collection when `ctx.currentTime >= beatZeroAudio + endMs / 1000`.
-- MIDI `atMs` uses `midiAtMs(ctx.currentTime, beatZeroAudio)`.
-- Remove the 50 ms `setInterval`.
+- Close collection when `ctx.currentTime >= beatZeroAudio + endMs / 1000`. Wait for the end by polling `ctx.currentTime` or by one timeout equal to the remaining audio time, then confirm against `ctx.currentTime`.
+- In `play()`, stamp MIDI with `midiAtMs(audio.current.currentTime, beatZeroAudioRef.current)`.
 - Remove the `Playhead beat` paragraph. Show `countInNumber(playhead)` while it is not null.
 - If audio cannot start, set `The sound could not start.` and do not collect.
 
@@ -529,7 +530,7 @@ export function staffInk(input: {
   onRelease?: (midi: number) => void;
   lit?: number | null;
   held?: number[];
-  judged?: { midi: number; status: Status } | null;
+  judged?: { midi: number; status: Status }[];
 }
 ```
 
@@ -537,9 +538,13 @@ Use `keyClass` and keep `white` / `black` in the class list.
 
 `Staff` accepts `statuses?: (Status | null)[]` aligned with `notes`. Color each note with `staffInk`.
 
-Create `src/lib/heldNotes.ts` with `holdNote(held, midi)` and `releaseNote(held, midi)`. `LessonClient` and `SliceClient` use that helper for MIDI and mouse. Pass `judged` to Keyboard only for the matching midi: `keyClass({ ..., judged: judged?.midi === midi ? judged.status : null })`. Mouse down holds a key; mouse up releases it.
+Create `src/lib/heldNotes.ts` with `holdNote(held, midi)` and `releaseNote(held, midi)`. `LessonClient` and `SliceClient` update held notes on MIDI note-on, MIDI note-off, mouse down, and mouse up. Drop `onClick` so a mouse press records one attack. Hold and release run even while a lesson is idle.
 
-Slice staff statuses: for each note, if the window is still open and the result is `late` with no matching attack yet, pass `null` so the note stays uncolored. After the window closes, pass the judge status. Remove the loose Correct/Late/Wrong word row. Show the latest closed status next to the staff as `Correct`, `Late`, or `Wrong`.
+Pass `judged` as an array so a hands-together chord can color every attacked key. `keyClass` uses the matching midi entry.
+
+Lesson staff: after a judged attack, keep that judged note on the staff with its judge color for 400 ms, ignore extra keys during that flash, then show the next target note. Do not paint the next unread note with the previous verdict.
+
+Slice staff statuses: for each note, if the window is still open and the result is `late` with no matching attack yet, pass `null` so the note stays uncolored. After the window closes, pass the judge status. Remove the loose Correct/Late/Wrong word row. Staff colors are the per-note verdict.
 
 Listen sets `held` and the staff current note to the sounding MIDI for the tone duration, then clears them.
 
@@ -642,7 +647,7 @@ button.primary { background: var(--accent); color: #102016; }
 
 Keep dark theme default, light theme available, adult calm tone, no points shop.
 
-If the keyboard pixel layout still uses `index * 36`, update it to the new white-key width of 48.
+Update both white-key `index * 36` and black-key `left * 36 - 10` to the 48 px white-key grid. Black keys sit at `left * 48 - 14`.
 
 - [ ] **Step 4: Run the required checks**
 
