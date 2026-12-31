@@ -23,5 +23,5 @@ export default async function DrillPage({
     intro: `Play ${noteName(midi)} four times.`,
     steps: [midi, midi, midi, midi],
   };
-  return <LessonClient lesson={lesson} persist={false} />;
+  return <LessonClient key={lesson.id} lesson={lesson} persist={false} />;
 }

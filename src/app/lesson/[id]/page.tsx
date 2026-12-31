@@ -14,5 +14,5 @@ export default async function LessonPage({
   const { id } = await params;
   const lesson = lessonById(id);
   if (!lesson || !lessonOpen(lesson, completedMap("lesson"))) notFound();
-  return <LessonClient lesson={lesson} />;
+  return <LessonClient key={lesson.id} lesson={lesson} />;
 }
