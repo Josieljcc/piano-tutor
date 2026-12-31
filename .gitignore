@@ -8,5 +8,6 @@ data/
 !.env.example
 *.log
 native/midi-win/*.exe
+*.tsbuildinfo
 .DS_Store
 Thumbs.db

@@ -1,0 +1,199 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Keyboard } from "./Keyboard";
+import { Staff } from "./Staff";
+import { useMidi } from "./MidiProvider";
+import { click, ensureAudio, tone } from "@/lib/audio";
+import { statusWord } from "@/lib/notes";
+import type { Slice } from "@/server/content";
+import { judgeSlice } from "@/server/judge/judge";
+import {
+  SLICE_EARLY_MS,
+  SLICE_LATE_TAIL_MS,
+  type Status,
+} from "@/server/judge/rules";
+
+const COUNT_IN_BEATS = 4;
+
+export function SliceClient({ slice }: { slice: Slice }) {
+  const midi = useMidi();
+  const [tempo, setTempo] = useState(slice.tempoBpm);
+  const [audible, setAudible] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [playhead, setPlayhead] = useState<number | null>(null);
+  const [results, setResults] = useState<Status[]>([]);
+  const [saveError, setSaveError] = useState("");
+  const events = useRef<{ midi: number; atMs: number }[]>([]);
+  const startAt = useRef(0);
+  const runningRef = useRef(false);
+  const collectingRef = useRef(false);
+  const audio = useRef<AudioContext | null>(null);
+
+  async function context(): Promise<AudioContext> {
+    audio.current ??= new AudioContext();
+    await ensureAudio(audio.current);
+    return audio.current;
+  }
+
+  async function hear(note: number) {
+    tone(await context(), note);
+  }
+
+  function play(note: number) {
+    void hear(note);
+    if (!collectingRef.current) return;
+    const atMs = Date.now() - startAt.current;
+    if (atMs < -SLICE_EARLY_MS) return;
+    events.current = [...events.current, { midi: note, atMs }];
+    setResults(
+      judgeSlice(
+        slice.notes.map((item) => ({ midi: item.midi, startBeat: item.startBeat })),
+        events.current,
+        tempo,
+      ),
+    );
+  }
+
+  async function listen() {
+    const ctx = await context();
+    const beatMs = 60000 / tempo;
+    for (const note of slice.notes) {
+      window.setTimeout(() => tone(ctx, note.midi), note.startBeat * beatMs);
+    }
+  }
+
+  async function start() {
+    if (runningRef.current) return;
+    runningRef.current = true;
+    collectingRef.current = false;
+    setRunning(true);
+    try {
+      const ctx = await context();
+      events.current = [];
+      setResults([]);
+      setSaveError("");
+      const beatMs = 60000 / clampTempo(tempo);
+      for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
+        if (audible) click(ctx, i === 0);
+        setPlayhead(-COUNT_IN_BEATS + i);
+        await wait(beatMs);
+      }
+      if (audible) click(ctx, false);
+      setPlayhead(-1);
+      await wait(beatMs - SLICE_EARLY_MS);
+      startAt.current = Date.now() + SLICE_EARLY_MS;
+      collectingRef.current = true;
+      await wait(SLICE_EARLY_MS);
+      const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
+      const endMs = lastBeat * beatMs + SLICE_LATE_TAIL_MS;
+      const started = Date.now();
+      let lastClick = -1;
+      const tick = window.setInterval(() => {
+        const beat = (Date.now() - started) / beatMs;
+        setPlayhead(beat);
+        const whole = Math.floor(beat);
+        if (audible && whole !== lastClick && beat >= 0) {
+          lastClick = whole;
+          click(ctx, whole % 4 === 0);
+        }
+      }, 50);
+      await wait(endMs);
+      window.clearInterval(tick);
+      collectingRef.current = false;
+      setPlayhead(null);
+      const judged = judgeSlice(
+        slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+        events.current,
+        clampTempo(tempo),
+      );
+      setResults(judged);
+      const response = await fetch(`/api/slices/${slice.id}/attempts`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          events: events.current,
+          tempoBpm: clampTempo(tempo),
+        }),
+      });
+      if (!response.ok) {
+        setSaveError("The attempt could not be saved.");
+        return;
+      }
+      const body = (await response.json()) as { results: Status[] };
+      setResults(body.results);
+    } catch {
+      setSaveError("The attempt could not be saved.");
+    } finally {
+      collectingRef.current = false;
+      runningRef.current = false;
+      setRunning(false);
+    }
+  }
+
+  useEffect(() => {
+    return midi.subscribe((note, on) => {
+      if (on) play(note);
+    });
+  }, [midi, tempo, slice]);
+
+  const clef =
+    slice.hand === "lh" ? "bass" : slice.hand === "both" ? "grand" : "treble";
+
+  return (
+    <main>
+      <h1>{slice.title}</h1>
+      <p className="muted">Playhead beat: {playhead == null ? "—" : playhead.toFixed(1)}</p>
+      <Staff notes={slice.notes} clef={clef} playheadBeat={playhead} />
+      <label>
+        Tempo
+        <input
+          type="number"
+          min={32}
+          max={140}
+          value={tempo}
+          onChange={(event) => setTempo(clampTempo(Number(event.target.value)))}
+        />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={audible}
+          onChange={(event) => setAudible(event.target.checked)}
+        />
+        Audible metronome
+      </label>
+      <button type="button" onClick={() => void listen()} disabled={running}>
+        Listen
+      </button>
+      <button type="button" onClick={() => void start()} disabled={running}>
+        Start
+      </button>
+      <Keyboard onNote={play} />
+      <p>
+        {results.map((status, i) => {
+          const startBeat = slice.notes[i]?.startBeat ?? 0;
+          if (
+            running &&
+            status === "late" &&
+            (playhead ?? -1) < startBeat + 0.65
+          ) {
+            return null;
+          }
+          return <span key={i}> {statusWord(status)}</span>;
+        })}
+      </p>
+      {saveError ? <p className="error">{saveError}</p> : null}
+      <a href="/">Back to practice</a>
+    </main>
+  );
+}
+
+function clampTempo(value: number): number {
+  if (!Number.isFinite(value)) return 60;
+  return Math.min(140, Math.max(32, value));
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}

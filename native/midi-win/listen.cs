@@ -1,0 +1,75 @@
+using System;
+using System.Reflection;
+using System.Threading;
+using Windows.Devices.Enumeration;
+using Windows.Devices.Midi;
+using Windows.Foundation;
+
+class Program
+{
+    static T Wait<T>(IAsyncOperation<T> op)
+    {
+        if (op.Status == AsyncStatus.Completed) return op.GetResults();
+        var done = new ManualResetEvent(false);
+        op.Completed = (info, status) => done.Set();
+        done.WaitOne();
+        return op.GetResults();
+    }
+
+    [STAThread]
+    static void Main()
+    {
+        Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+        var sel = MidiInPort.GetDeviceSelector();
+        var devs = Wait(DeviceInformation.FindAllAsync(sel));
+        if (devs.Count == 0)
+        {
+            Console.WriteLine("fail none");
+            return;
+        }
+        DeviceInformation info = null;
+        foreach (var d in devs)
+        {
+            if (string.Equals(d.Name, "MIDI Piano (Bluetooth MIDI IN)", StringComparison.OrdinalIgnoreCase))
+            {
+                info = d;
+                break;
+            }
+        }
+        if (info == null)
+        {
+            Console.WriteLine("fail none");
+            return;
+        }
+        var port = Wait(MidiInPort.FromIdAsync(info.Id));
+        if (port == null)
+        {
+            Console.WriteLine("fail open");
+            return;
+        }
+        var handler = new TypedEventHandler<MidiInPort, MidiMessageReceivedEventArgs>(OnMessage);
+        var add = typeof(MidiInPort).GetMethod("add_MessageReceived");
+        add.Invoke(port, new object[] { handler });
+        Console.WriteLine("ready " + info.Name);
+        Thread.Sleep(Timeout.Infinite);
+    }
+
+    static void OnMessage(MidiInPort sender, MidiMessageReceivedEventArgs e)
+    {
+        try
+        {
+            var on = e.Message as MidiNoteOnMessage;
+            var off = e.Message as MidiNoteOffMessage;
+            if (on != null && on.Velocity > 0)
+                Console.WriteLine("on " + on.Note);
+            else if (on != null)
+                Console.WriteLine("off " + on.Note);
+            else if (off != null)
+                Console.WriteLine("off " + off.Note);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("err " + ex.GetType().Name);
+        }
+    }
+}
