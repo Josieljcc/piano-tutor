@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { notifyCatalogChanged } from "./CatalogRefresh";
+import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
@@ -47,6 +47,7 @@ export function SliceClient({
   const audio = useRef<AudioContext | null>(null);
   const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
+  const alive = useRef(true);
 
   async function context(): Promise<AudioContext> {
     audio.current ??= new AudioContext();
@@ -84,14 +85,16 @@ export function SliceClient({
     const signal = beginRun();
     try {
       const ctx = await context();
+      signal.throwIfAborted();
       const beatMs = 60000 / tempo;
       await Promise.all(
         slice.notes.map((note) =>
           wait(note.startBeat * beatMs, signal).then(() => tone(ctx, note.midi)),
         ),
       );
-    } catch {
-      return;
+    } catch (error) {
+      if (signal.aborted) return;
+      throw error;
     }
   }
 
@@ -104,6 +107,7 @@ export function SliceClient({
     setFinished(false);
     try {
       const ctx = await context();
+      signal.throwIfAborted();
       events.current = [];
       setResults([]);
       setSaveError("");
@@ -154,22 +158,22 @@ export function SliceClient({
         }),
       });
       if (!response.ok) {
-        if (!signal.aborted) setSaveError("The attempt could not be saved.");
+        if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
       notifyCatalogChanged();
-      if (signal.aborted) return;
+      if (!alive.current) return;
       setResults(body.results);
       setFinished(true);
     } catch {
-      if (signal.aborted) return;
+      if (signal.aborted || !alive.current) return;
       setSaveError("The attempt could not be saved.");
     } finally {
       stopTick();
       collectingRef.current = false;
       runningRef.current = false;
-      if (!signal.aborted) setRunning(false);
+      if (alive.current) setRunning(false);
     }
   }
 
@@ -180,7 +184,9 @@ export function SliceClient({
   }
 
   useEffect(() => {
+    alive.current = true;
     return () => {
+      alive.current = false;
       runAbort.current?.abort();
       collectingRef.current = false;
       runningRef.current = false;
@@ -221,7 +227,13 @@ export function SliceClient({
         />
         Audible metronome
       </label>
-      <button type="button" onClick={() => void listen()} disabled={running}>
+      <button
+        type="button"
+        onClick={() => {
+          void listen().catch(() => undefined);
+        }}
+        disabled={running}
+      >
         Listen
       </button>
       <button type="button" onClick={() => void start()} disabled={running}>

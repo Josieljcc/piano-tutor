@@ -1,4 +1,3 @@
-import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { lessonById } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
@@ -35,7 +34,6 @@ export async function POST(
     passed: ok,
     expected: lesson.steps,
   });
-  revalidatePath("/");
   return NextResponse.json({ results, score: value, passed: ok });
 }
 

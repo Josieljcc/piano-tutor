@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { notifyCatalogChanged } from "./CatalogRefresh";
+import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
