@@ -42,7 +42,7 @@ E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4 C4 C4
 
 Left hand, one note per bar: C3 G3 C3 G3 C3 G3 C3 C3.
 
-Two-bar slices: phrases 1-4 for each hand, then hands together, then the full score.
+Two-bar slices follow each phrase: right hand, left hand, then hands together. After phrase 4 comes the full score.
 
 Default tempos: 60 BPM hands apart, 52 BPM hands together, adjustable 32-140.
 
