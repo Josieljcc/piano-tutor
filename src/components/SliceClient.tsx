@@ -176,19 +176,16 @@ export function SliceClient({
     setFinished(false);
     try {
       await runTimedSlice(signal);
+      await saveAttempt();
     } catch {
-      if (!signal.aborted && alive.current) {
-        setSaveError("The attempt could not be saved.");
-      }
-      return;
+      if (signal.aborted || !alive.current) return;
+      setSaveError("The slice could not be played.");
     } finally {
       stopTick();
       collectingRef.current = false;
       runningRef.current = false;
       if (alive.current) setRunning(false);
     }
-    if (!alive.current) return;
-    await saveAttempt();
   }
 
   function stopTick() {

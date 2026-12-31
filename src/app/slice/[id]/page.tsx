@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { SliceClient } from "@/components/SliceClient";
+import { SliceSession } from "@/components/SliceSession";
 import { rangedSlice, sliceById } from "@/server/content";
 import { completedMap } from "@/server/store";
 import { sliceOpen } from "@/server/unlock";
@@ -25,7 +25,7 @@ export default async function SlicePage({
   if (!ranged) notFound();
   const tempo = Number(query.tempo);
   return (
-    <SliceClient
+    <SliceSession
       key={`${id}:${Number.isFinite(tempo) ? tempo : ""}:${fromBar ?? ""}:${toBar ?? ""}`}
       slice={ranged}
       initialTempo={Number.isFinite(tempo) ? tempo : ranged.tempoBpm}

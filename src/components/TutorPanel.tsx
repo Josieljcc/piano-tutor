@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { TASK_EVENT } from "./SliceSession";
 import { taskHref } from "@/lib/taskHref";
 import type { TutorReply } from "@/server/tutor/schema";
 
@@ -46,7 +47,17 @@ export function TutorPanel({ active }: { active: boolean }) {
       <p>{reply.speech}</p>
       {href ? (
         <p>
-          <Link href={href}>Practice the proposed task</Link>
+          <Link
+            href={href}
+            onClick={(event) => {
+              if (`${window.location.pathname}${window.location.search}` === href) {
+                event.preventDefault();
+                window.dispatchEvent(new Event(TASK_EVENT));
+              }
+            }}
+          >
+            Practice the proposed task
+          </Link>
         </p>
       ) : null}
     </section>
