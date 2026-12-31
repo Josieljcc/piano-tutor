@@ -1,7 +1,15 @@
-import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../content";
+import {
+  LESSONS,
+  SLICES,
+  lessonById,
+  rangedSlice,
+  sliceBarCount,
+  sliceById,
+} from "../content";
 import { noteName } from "../../lib/notes";
 import { completedMap, readLastAttempt, readProgress } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
+import { slowerTempo, weakestBarLoop } from "./drills";
 import { parseProposedTask, type ProposedTask } from "./schema";
 
 export const TUTOR_TOOLS = [
@@ -43,17 +51,25 @@ export function listAllowedTasks(): ProposedTask[] {
   if (attempt?.kind === "slice") {
     const slice = sliceById(attempt.id);
     if (slice && openSlice(slice.id)) {
-      tasks.push({
-        kind: "bar_loop",
-        sliceId: slice.id,
-        fromBar: 1,
-        toBar: Math.min(2, sliceBarCount(slice)),
-      });
+      const ranged = rangedSlice(slice, attempt.fromBar, attempt.toBar) ?? slice;
+      const loop = weakestBarLoop(
+        ranged.notes,
+        attempt.results,
+        attempt.fromBar ?? 1,
+      );
+      if (loop) {
+        tasks.push({
+          kind: "bar_loop",
+          sliceId: slice.id,
+          fromBar: loop.fromBar,
+          toBar: loop.toBar,
+        });
+      }
     }
     if (slice) {
       tasks.push({
         kind: "slow_tempo",
-        tempoBpm: Math.max(32, slice.tempoBpm - 8),
+        tempoBpm: slowerTempo(attempt.tempoBpm ?? slice.tempoBpm),
       });
       const other = slice.hand === "rh" ? "lh" : "rh";
       const phrase = attempt.id.match(/^ode-(?:rh|lh|ht)-(\d)$/)?.[1];
