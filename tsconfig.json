@@ -10,5 +10,5 @@
     "resolveJsonModule": true,
     "isolatedModules": true
   },
-  "include": ["src", "evals", "tests", "vitest.config.ts", "eslint.config.js"]
+  "include": ["src", "evals", "tests", "vitest.config.ts", "vitest.eval.config.ts"]
 }

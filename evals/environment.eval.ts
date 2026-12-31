@@ -1,15 +1,23 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-describe("tutor contract evals", () => {
-  it("documents that the mock tutor cannot grade notes", () => {
-    const allowedTools = [
-      "get_last_attempt",
-      "get_weak_spots",
-      "get_progress",
-      "list_allowed_tasks",
-      "propose_task",
-    ];
+const root = resolve(import.meta.dirname, "..");
 
-    expect(allowedTools).not.toContain("grade_note");
+function read(path: string): string {
+  return readFileSync(resolve(root, path), "utf8");
+}
+
+describe("tutor contract evals", () => {
+  it("keeps grading tools out of the published tutor contract", () => {
+    const agents = read("AGENTS.md");
+    const spec = read("docs/spec.md");
+    const rule = read(".cursor/rules/tutor.mdc");
+
+    for (const text of [agents, spec, rule]) {
+      expect(text).toContain("get_last_attempt");
+      expect(text).toContain("propose_task");
+      expect(text).not.toContain("grade_note");
+    }
   });
 });

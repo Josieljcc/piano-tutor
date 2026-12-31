@@ -1,5 +1,5 @@
 # Evals
 
-Tutor evals live here. CI runs them with a mock model.
+Tutor evals live here. Until the tutor runtime exists, CI checks the published contract in `AGENTS.md` and `docs/spec.md`.
 
-The live 4B check is manual and documented in the demo script. The local model is not used for code review.
+A mock tutor lands with the tutor runtime. The live 4B check will be manual. The local model is not used for code review.

@@ -14,4 +14,4 @@ Use one local instruct model through LM Studio at `http://localhost:1234`. Prefe
 
 ## Consequences
 
-The 4B model is a piano tutor only. It is not the code reviewer. CI uses a mock tutor, not the GPU model.
+The 4B model is a piano tutor only. It is not the code reviewer. CI does not need the GPU model. A mock tutor lands with the tutor runtime.

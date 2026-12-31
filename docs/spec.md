@@ -66,8 +66,12 @@ Song slice, attack only, duration is not judged:
 - Audible metronome is optional, default on
 - If the click is off, a visual playhead keeps the pulse
 - Chord opens 200 ms before the beat
-- Correct through 650 ms after the beat
-- Last chord tail 1200 ms after its beat
+- A non-last chord closes when the next chord opens
+- The last chord closes 1200 ms after its beat
+- Right pitch from the open until 650 ms after the beat: correct
+- Right pitch after 650 ms, while the window is still open: late
+- A pitch that matches nothing in the chord: wrong
+- A written note with no key in the window: late
 - Extra wrong key does not erase a right key in the same chord
 
 A run passes when correct notes are at least 75 percent of graded notes.

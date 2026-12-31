@@ -11,8 +11,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "eval": "vitest run evals"
+    "test": "vitest run --config vitest.config.ts",
+    "eval": "vitest run --config vitest.eval.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -9,9 +9,20 @@ function read(path: string): string {
 }
 
 describe("agent environment", () => {
-  it("keeps the agent contract and MVP spec in place", () => {
-    expect(read("AGENTS.md")).toContain("Code judges MIDI");
-    expect(read("docs/spec.md")).toContain("Ode to Joy");
+  it("keeps the agent contract, judge windows, and loopback bind in place", () => {
+    const agents = read("AGENTS.md");
+    const spec = read("docs/spec.md");
+    const judgeRule = read(".cursor/rules/judge.mdc");
+
+    expect(agents).toContain("Code judges MIDI");
+    expect(agents).toContain("127.0.0.1");
+    expect(spec).toContain("Ode to Joy");
+    expect(spec).toContain("3000 ms");
+    expect(spec).toContain("200 ms before the beat");
+    expect(spec).toContain("650 ms after the beat");
+    expect(spec).toContain("closes when the next chord opens");
+    expect(judgeRule).toContain("3000 ms");
+    expect(judgeRule).toContain("200 ms early");
     expect(read("docs/adr/0003-judge-owns-correctness.md")).toContain(
       "Code judges notes",
     );
