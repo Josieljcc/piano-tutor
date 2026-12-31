@@ -7,6 +7,11 @@ export function noteName(midi: number): string {
   return `${name}${octave}`;
 }
 
+export function keyFace(midi: number): string {
+  if (((midi % 12) + 12) % 12 !== 0) return "";
+  return `C${Math.floor(midi / 12) - 1}`;
+}
+
 export function statusWord(status: "correct" | "wrong" | "late"): string {
   if (status === "correct") return "Correct";
   if (status === "wrong") return "Wrong";
