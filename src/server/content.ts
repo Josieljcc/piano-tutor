@@ -174,7 +174,11 @@ function phraseSlice(
   const titleHand =
     hand === "rh" ? "Right hand" : hand === "lh" ? "Left hand" : "Hands together";
   const requiresSlices: string[] = [];
-  if (phrase > 1) requiresSlices.push(`ode-${prefix}-${phrase - 1}`);
+  if (hand === "rh" && phrase > 1) requiresSlices.push(`ode-ht-${phrase - 1}`);
+  if (hand === "lh") {
+    requiresSlices.push(`ode-rh-${phrase}`);
+    if (phrase > 1) requiresSlices.push(`ode-ht-${phrase - 1}`);
+  }
   if (hand === "both") {
     requiresSlices.push(`ode-rh-${phrase}`, `ode-lh-${phrase}`);
   }

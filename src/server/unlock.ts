@@ -12,6 +12,7 @@ export function sliceOpen(
   lessonsDone: Record<string, boolean>,
   slicesDone: Record<string, boolean>,
 ): boolean {
+  if (slicesDone[slice.id]) return true;
   if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) return false;
   return slice.requiresSlices.every((id) => slicesDone[id]);
 }
