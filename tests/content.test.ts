@@ -92,6 +92,12 @@ describe("unlock", () => {
         "ode-lh-2": true,
       }),
     ).toBe(true);
+    expect(
+      sliceOpen(ht2, lessons, {
+        "ode-rh-2": true,
+        "ode-lh-2": true,
+      }),
+    ).toBe(false);
   });
 
   it("keeps a passed slice open and does not skip hands together", () => {
@@ -102,5 +108,21 @@ describe("unlock", () => {
 
     expect(sliceOpen(rh2, lessons, skipped)).toBe(true);
     expect(sliceOpen(lh2, lessons, skipped)).toBe(false);
+  });
+
+  it("keeps later hands-together slices locked until the previous hands-together slice", () => {
+    const ht2 = sliceById("ode-ht-2")!;
+    const lessons = { "treble-clef": true, "bass-clef": true };
+    const laterHands = {
+      "ode-rh-1": true,
+      "ode-lh-1": true,
+      "ode-rh-2": true,
+      "ode-lh-2": true,
+    };
+
+    expect(sliceOpen(ht2, lessons, laterHands)).toBe(false);
+    expect(
+      sliceOpen(ht2, lessons, { ...laterHands, "ode-ht-1": true }),
+    ).toBe(true);
   });
 });

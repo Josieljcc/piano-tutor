@@ -181,6 +181,7 @@ function phraseSlice(
   }
   if (hand === "both") {
     requiresSlices.push(`ode-rh-${phrase}`, `ode-lh-${phrase}`);
+    if (phrase > 1) requiresSlices.push(`ode-ht-${phrase - 1}`);
   }
   const from = (phrase - 1) * 2;
   return {
