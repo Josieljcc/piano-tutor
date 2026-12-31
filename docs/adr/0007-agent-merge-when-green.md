@@ -10,7 +10,7 @@ Josiel asked for a more automatic loop. Manual merge after every green check was
 
 ## Decision
 
-The agent may commit, push, open pull requests, and merge when required CI is green, Thermos is clean, and no unresolved review thread blocks the change. Josiel is notified when a check fails or the plan changes.
+The agent may commit, push, open pull requests, and merge when required CI is green, Thermos is clean, and no unresolved review thread blocks the change. Pull requests stay small and reviewable so Josiel can inspect one if needed. See ADR 0008. Josiel is notified when a check fails or the plan changes.
 
 ## Consequences
 
