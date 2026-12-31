@@ -1,4 +1,4 @@
-import { parseProposedTask, type ProposedTask } from "./schema";
+import type { ProposedTask } from "./schema";
 import { runTutorTool, TUTOR_TOOLS } from "./tools";
 
 export type TutorToolDef = {
@@ -11,7 +11,11 @@ export type TutorToolDef = {
 };
 
 export type LoopMessage =
-  | { role: "system" | "user" | "assistant"; content: string; tool_calls?: ToolCall[] }
+  | {
+      role: "system" | "user" | "assistant";
+      content: string;
+      tool_calls?: ToolCall[];
+    }
   | { role: "tool"; tool_call_id: string; content: string };
 
 export type ToolCall = {
@@ -22,6 +26,7 @@ export type ToolCall = {
 export type AssistantTurn = {
   content?: string | null;
   tool_calls?: ToolCall[];
+  finish_reason?: string | null;
 };
 
 export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
@@ -55,6 +60,8 @@ export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
 ];
 
 const MAX_TURNS = 6;
+const SPEAK_NOW =
+  "Speak now in two short sentences. Name the judge marks and ask one question.";
 
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
@@ -71,24 +78,21 @@ export async function runTutorLoop(
     },
   ];
   let proposed: ProposedTask | null = null;
+  let usedTools = false;
   for (let turn = 0; turn < MAX_TURNS; turn += 1) {
     const reply = await complete(messages);
     const calls = reply.tool_calls ?? [];
     if (calls.length > 0) {
+      usedTools = true;
       messages.push({
         role: "assistant",
         content: reply.content ?? "",
         tool_calls: calls,
       });
       for (const call of calls) {
-        const args = parseArgs(call.function.arguments);
-        const result = runTutorTool(call.function.name, args);
+        const result = runCall(call);
         if (call.function.name === "propose_task") {
-          const accepted = parseProposedTask(
-            result && typeof result === "object" && !("error" in result)
-              ? result
-              : null,
-          );
+          const accepted = acceptedTask(result);
           if (accepted) proposed = accepted;
         }
         messages.push({
@@ -99,10 +103,12 @@ export async function runTutorLoop(
       }
       continue;
     }
-    return {
-      speech: spoken(reply.content),
-      task: proposed ?? taskFromSpeech(reply.content),
-    };
+    const speech = reply.content?.trim() ?? "";
+    if (!usedTools || !speech || reply.finish_reason === "length") {
+      messages.push({ role: "user", content: SPEAK_NOW });
+      continue;
+    }
+    return { speech, task: proposed };
   }
   return {
     speech: "Play the phrase again when you are ready.",
@@ -124,48 +130,17 @@ function tool(
   };
 }
 
-function parseArgs(raw: string): unknown {
-  if (!raw.trim()) return {};
+function runCall(call: ToolCall): unknown {
+  const raw = call.function.arguments.trim();
+  if (!raw) return runTutorTool(call.function.name, {});
   try {
-    return JSON.parse(raw) as unknown;
+    return runTutorTool(call.function.name, JSON.parse(raw) as unknown);
   } catch {
-    return {};
+    return { error: "Task rejected. Use a closed template." };
   }
 }
 
-function spoken(content: string | null | undefined): string {
-  const text = content?.trim() ?? "";
-  if (!text) return "Play the phrase again when you are ready.";
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start >= 0 && end > start) {
-    try {
-      const row = JSON.parse(text.slice(start, end + 1)) as { speech?: unknown };
-      if (typeof row.speech === "string" && row.speech.trim()) {
-        return row.speech.trim();
-      }
-    } catch {
-      return text;
-    }
-  }
-  return text;
-}
-
-function taskFromSpeech(content: string | null | undefined): ProposedTask | null {
-  const text = content ?? "";
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  try {
-    const row = JSON.parse(text.slice(start, end + 1)) as { task?: unknown };
-    if (row.task == null) return null;
-    const accepted = runTutorTool("propose_task", row.task);
-    return parseProposedTask(
-      accepted && typeof accepted === "object" && !("error" in accepted)
-        ? accepted
-        : null,
-    );
-  } catch {
-    return null;
-  }
+function acceptedTask(result: unknown): ProposedTask | null {
+  if (!result || typeof result !== "object" || "error" in result) return null;
+  return result as ProposedTask;
 }

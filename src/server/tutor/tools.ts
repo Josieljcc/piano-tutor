@@ -1,6 +1,6 @@
 import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
-import { completedMap, readLastAttempt, readProgress } from "../store";
+import { completedMap, readLastAttempt } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
 import { slowerTempo, weakestBarLoop } from "./drills";
 import { parseProposedTask, type ProposedTask } from "./schema";
@@ -30,9 +30,20 @@ export function getWeakSpots() {
 }
 
 export function getProgress() {
+  const catalog = catalogProgress(completedMap("lesson"), completedMap("slice"));
   return {
-    catalog: catalogProgress(completedMap("lesson"), completedMap("slice")),
-    rows: readProgress(),
+    lessons: catalog.lessons.map((lesson) => ({
+      id: lesson.id,
+      title: lesson.title,
+      open: lesson.open,
+      passed: lesson.passed,
+    })),
+    slices: catalog.slices.map((slice) => ({
+      id: slice.id,
+      title: slice.title,
+      open: slice.open,
+      passed: slice.passed,
+    })),
   };
 }
 

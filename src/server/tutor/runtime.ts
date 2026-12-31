@@ -58,13 +58,19 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.3,
+      max_tokens: 400,
       messages,
       tools: TUTOR_TOOL_DEFS,
     }),
   });
   if (!response.ok) throw new Error("LM Studio request failed");
   const body = (await response.json()) as {
-    choices?: { message?: AssistantTurn }[];
+    choices?: { message?: AssistantTurn; finish_reason?: string }[];
   };
-  return body.choices?.[0]?.message ?? { content: "" };
+  const choice = body.choices?.[0];
+  return {
+    content: choice?.message?.content ?? "",
+    tool_calls: choice?.message?.tool_calls,
+    finish_reason: choice?.finish_reason ?? null,
+  };
 }

@@ -42,6 +42,45 @@ describe("tutor tool loop", () => {
     expect(reply.task).toEqual({ kind: "pitch_drill", midi: 60 });
   });
 
+  it("ignores a task hidden in spoken JSON", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "get_last_attempt", arguments: "{}" },
+          },
+        ],
+      },
+      {
+        content:
+          '{"speech":"Ready?","task":{"kind":"pitch_drill","midi":60}}',
+      },
+    ];
+    let index = 0;
+    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    expect(reply.speech).toContain("Ready?");
+    expect(reply.task).toBeNull();
+  });
+
+  it("asks the model to speak after an empty truncated turn", async () => {
+    const turns = [
+      {
+        tool_calls: [
+          {
+            id: "call-1",
+            function: { name: "get_last_attempt", arguments: "{}" },
+          },
+        ],
+      },
+      { content: "", finish_reason: "length" },
+      { content: "Every note was correct. What felt easiest?" },
+    ];
+    let index = 0;
+    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    expect(reply.speech).toBe("Every note was correct. What felt easiest?");
+  });
+
   it("rejects a grading tool inside the loop", async () => {
     const turns = [
       {
