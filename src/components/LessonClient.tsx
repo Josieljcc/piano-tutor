@@ -9,7 +9,6 @@ import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
 import { ensureAudio, tone } from "@/lib/audio";
-import { idleLessonKey } from "@/lib/lessonStart";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
@@ -28,14 +27,11 @@ export function LessonClient({
   const [done, setDone] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
-  const [armed, setArmed] = useState(false);
   const answers = useRef<LessonAnswer[]>([]);
   const doneRef = useRef(false);
-  const armedRef = useRef(false);
   const started = useRef(Date.now());
   const audio = useRef<AudioContext | null>(null);
   const alive = useRef(true);
-  const playRef = useRef<(note: number) => void>(() => undefined);
   const current = lesson.steps[index];
 
   async function hear(note: number) {
@@ -83,11 +79,8 @@ export function LessonClient({
 
   function play(note: number) {
     void hear(note);
-    if (!armedRef.current) {
-      const first = lesson.steps[0];
-      if (first == null || idleLessonKey(first, note) === "ignore") return;
-      armedRef.current = true;
-      setArmed(true);
+    if (answers.current.length === 0) {
+      if (note !== lesson.steps[0]) return;
       record({ kind: "note", midi: note, elapsedMs: 0 });
       return;
     }
@@ -98,16 +91,14 @@ export function LessonClient({
     });
   }
 
-  playRef.current = play;
-
   useEffect(() => {
-    if (!armed || done) return;
+    if (answers.current.length === 0 || done) return;
     started.current = Date.now();
     const timer = window.setTimeout(() => {
       record({ kind: "timeout", elapsedMs: LESSON_LATE_MS });
     }, LESSON_LATE_MS);
     return () => window.clearTimeout(timer);
-  }, [armed, index, done]);
+  }, [results.length, done]);
 
   useEffect(() => {
     alive.current = true;
@@ -119,7 +110,7 @@ export function LessonClient({
 
   useEffect(() => {
     return midi.subscribe((note, on) => {
-      if (on) playRef.current(note);
+      if (on) play(note);
     });
   }, [midi]);
 
@@ -127,7 +118,7 @@ export function LessonClient({
     <main>
       <h1>{lesson.title}</h1>
       <p>{lesson.intro}</p>
-      {!armed && current != null ? (
+      {results.length === 0 && current != null ? (
         <p>Play {noteName(current)} on the piano to start.</p>
       ) : null}
       <Staff
