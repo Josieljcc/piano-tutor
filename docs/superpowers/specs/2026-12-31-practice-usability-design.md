@@ -34,15 +34,17 @@ The first correct key counts as the first lesson note. That attack is `correct`.
 
 After the first note, each later note starts its clock when that note appears, as today. A wrong pitch is `wrong`. Silence by 7000 ms is `late`. Right pitch after 3000 ms is `late`.
 
+This lesson-start rule needs ADR 0010. `docs/spec.md` Judge section and `.cursor/rules/judge.mdc` change with that ADR. The 3000 ms and 7000 ms windows stay the same after a note is in play.
+
 Pitch drills that reuse the lesson client follow the same start rule.
 
 ## Slice timing
 
 A slice still starts with Start, then a one-bar count-in. Default tempos stay 60 BPM hands apart and 52 BPM hands together. The tempo control stays adjustable from 32 to 140 and is easier to read.
 
-Count-in, audible click, visual playhead, and MIDI capture share one `AudioContext` clock. The playhead moves every animation frame. Count-in shows 4, 3, 2, 1 and the playhead crosses the gutter before beat 0. The old 50 ms `setInterval` playhead goes away.
+Count-in, audible click, visual playhead, collection open, collection close, and MIDI capture share one `AudioContext` clock. MIDI `atMs` is `(ctx.currentTime - beatZeroAudio) * 1000`. The playhead moves every animation frame. Count-in shows 4, 3, 2, 1 and the playhead crosses the gutter before beat 0. The old 50 ms `setInterval` playhead goes away.
 
-MIDI is still judged by attack time. The screen follows the pulse. It does not grade notes.
+MIDI is still judged by attack time. The screen follows the pulse. It does not grade notes. Slice `Late` stays hidden until 750 ms after the note beat, matching the Correct window. Unplayed later notes stay uncolored until their window closes.
 
 If the audible metronome is off, the playhead and the 4-3-2-1 count still run.
 
@@ -92,7 +94,7 @@ One judge module remains the authority. `SLICE_CORRECT_AFTER_MS` becomes 750.
 
 `LessonClient` gains an idle state. It ignores wrong keys until the first correct pitch, records that pitch as the first answer with elapsed time 0, then starts the existing per-note timers.
 
-`SliceClient` schedules clicks on `AudioContext.currentTime` and drives the playhead with `requestAnimationFrame` from the same origin used for MIDI `atMs`.
+`SliceClient` schedules clicks, opens and closes collection, stamps MIDI `atMs`, and drives the playhead from `AudioContext.currentTime`.
 
 `Keyboard` and `Staff` render held keys, expected keys, and judge colors. They do not judge.
 
@@ -120,7 +122,7 @@ Browser checks: idle lesson waits; first correct key starts and counts; slice co
 Each pull request covers one concern, in this order:
 
 1. ADR 0009 and the 750 ms Correct window.
-2. Lesson start on the first correct key.
+2. ADR 0010 and lesson start on the first correct key.
 3. Shared pulse clock for count-in, click, playhead, and capture.
 4. Played-key and staff judge feedback.
 5. Modern layout for Practice, lesson, and slice.

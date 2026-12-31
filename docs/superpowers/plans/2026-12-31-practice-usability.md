@@ -29,15 +29,16 @@
 ## File map
 
 - Create: `docs/adr/0009-slice-correct-750.md` — records the 750 ms Correct window.
+- Create: `docs/adr/0010-lesson-start-first-key.md` — records idle lesson start.
 - Modify: `src/server/judge/rules.ts` — `SLICE_CORRECT_AFTER_MS = 750`.
-- Modify: `docs/spec.md`, `.cursor/rules/judge.mdc`, `tests/judge.test.ts`, `tests/environment.test.ts`.
+- Modify: `docs/spec.md`, `.cursor/rules/judge.mdc`, `tests/judge.test.ts`, `tests/environment.test.ts`, `src/components/SliceClient.tsx`.
 - Create: `src/lib/lessonStart.ts` — idle lesson key handling.
 - Create: `tests/lesson-start.test.ts`.
 - Modify: `src/components/LessonClient.tsx` — wait for the first correct key.
 - Create: `src/lib/pulse.ts` — beat, count-in label, and MIDI origin math.
 - Create: `tests/pulse.test.ts`.
 - Modify: `src/lib/audio.ts` — schedule clicks on the audio clock.
-- Modify: `src/components/SliceClient.tsx` — audio clock, rAF playhead, count-in 4-3-2-1.
+- Modify: `src/components/SliceClient.tsx` — hide Late until 750 ms; later, audio clock, rAF playhead, count-in 4-3-2-1.
 - Create: `src/lib/feedback.ts` — key and staff class names from held notes and judge status.
 - Create: `tests/feedback.test.ts`.
 - Modify: `src/components/Keyboard.tsx`, `src/components/Staff.tsx`, `src/components/LessonClient.tsx`, `src/components/SliceClient.tsx`.
@@ -54,10 +55,11 @@
 - Modify: `.cursor/rules/judge.mdc`
 - Modify: `tests/judge.test.ts`
 - Modify: `tests/environment.test.ts`
+- Modify: `src/components/SliceClient.tsx`
 
 **Interfaces:**
 - Consumes: current `SLICE_CORRECT_AFTER_MS = 650`
-- Produces: `SLICE_CORRECT_AFTER_MS = 750`. Catalog route already publishes this constant.
+- Produces: `SLICE_CORRECT_AFTER_MS = 750`. Catalog route already publishes this constant. SliceClient hides Late until `SLICE_CORRECT_AFTER_MS` after the note beat.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -120,6 +122,13 @@ In `docs/spec.md` replace both 650 ms lines with 750 ms.
 
 In `.cursor/rules/judge.mdc` replace `650 ms` with `750 ms`.
 
+In `src/components/SliceClient.tsx` import `SLICE_CORRECT_AFTER_MS` and replace the Late hide check:
+
+```ts
+            (playhead ?? -1) <
+            startBeat + SLICE_CORRECT_AFTER_MS / (60000 / tempo)
+```
+
 - [ ] **Step 4: Run the required checks**
 
 Run: `pnpm lint`
@@ -135,8 +144,10 @@ Expected: all pass.
 - [ ] **Step 5: Commit and open the pull request**
 
 ```bash
+git checkout main
+git pull
 git checkout -b feat/slice-correct-750
-git add docs/adr/0009-slice-correct-750.md src/server/judge/rules.ts docs/spec.md .cursor/rules/judge.mdc tests/judge.test.ts tests/environment.test.ts
+git add docs/adr/0009-slice-correct-750.md src/server/judge/rules.ts docs/spec.md .cursor/rules/judge.mdc tests/judge.test.ts tests/environment.test.ts src/components/SliceClient.tsx
 git commit -m "Widen the slice Correct window to 750 ms after the beat."
 ```
 
@@ -147,10 +158,12 @@ Then Thermos, draft PR, CI, merge when green.
 ### Task 2: Lesson start on the first correct key
 
 **Files:**
+- Create: `docs/adr/0010-lesson-start-first-key.md`
 - Create: `src/lib/lessonStart.ts`
 - Create: `tests/lesson-start.test.ts`
 - Modify: `src/components/LessonClient.tsx`
 - Modify: `docs/spec.md`
+- Modify: `.cursor/rules/judge.mdc`
 
 **Interfaces:**
 - Consumes: lesson `steps[0]` as the first expected MIDI number
@@ -215,7 +228,13 @@ In `LessonClient`:
 - Listen still works while idle.
 - Pitch drills use the same client, so they get the same start rule.
 
+Create `docs/adr/0010-lesson-start-first-key.md` stating: a lesson stays idle until the first correct key; that key counts as the first note and is correct; a wrong key while idle is ignored; after that, the 3000 ms / 7000 ms windows start when each later note appears.
+
 In `docs/spec.md` reading path, add: `A lesson stays idle until the first correct key. That key counts as the first note. A wrong key while idle is ignored.`
+
+In `docs/spec.md` Judge, replace `Lesson, one note at a time, clock starts when the note appears:` with `Lesson, one note at a time. The first note is judged when the first correct key arrives. After that, the clock starts when the note appears:`
+
+In `.cursor/rules/judge.mdc` replace the lesson line with: `Lesson: idle until the first correct key, which counts as the first correct note; after that, right pitch within 3000 ms is correct; later is late; other pitch is wrong; silence by 7000 ms is late.`
 
 - [ ] **Step 4: Run the required checks**
 
@@ -239,7 +258,7 @@ Open `http://127.0.0.1:3000/lesson/middle-c`. Confirm the start sentence. Click 
 git checkout main
 git pull
 git checkout -b feat/lesson-start-key
-git add src/lib/lessonStart.ts tests/lesson-start.test.ts src/components/LessonClient.tsx docs/spec.md
+git add docs/adr/0010-lesson-start-first-key.md src/lib/lessonStart.ts tests/lesson-start.test.ts src/components/LessonClient.tsx docs/spec.md .cursor/rules/judge.mdc
 git commit -m "Start a lesson on the first correct piano key."
 ```
 
@@ -263,7 +282,7 @@ Then Thermos, draft PR, CI, merge when green.
 export function beatMs(tempoBpm: number): number;
 export function beatFromElapsed(elapsedMs: number, tempoBpm: number): number;
 export function countInNumber(beat: number): 1 | 2 | 3 | 4 | null;
-export function midiAtMs(nowMs: number, beatZeroMs: number): number;
+export function midiAtMs(nowAudio: number, beatZeroAudio: number): number;
 ```
 
 - [ ] **Step 1: Write the failing test**
@@ -298,8 +317,8 @@ describe("pulse clock", () => {
     expect(countInNumber(0)).toBeNull();
   });
 
-  it("measures MIDI attacks from beat zero", () => {
-    expect(midiAtMs(1500, 1000)).toBe(500);
+  it("measures MIDI attacks from beat zero on the audio clock", () => {
+    expect(midiAtMs(1.5, 1.0)).toBe(500);
   });
 });
 ```
@@ -328,15 +347,19 @@ export function countInNumber(beat: number): 1 | 2 | 3 | 4 | null {
   return Math.ceil(-beat) as 1 | 2 | 3 | 4;
 }
 
-export function midiAtMs(nowMs: number, beatZeroMs: number): number {
-  return nowMs - beatZeroMs;
+export function midiAtMs(nowAudio: number, beatZeroAudio: number): number {
+  return (nowAudio - beatZeroAudio) * 1000;
 }
 ```
 
-In `src/lib/audio.ts` add:
+In `src/lib/audio.ts` replace `click` with:
 
 ```ts
-export function clickAt(ctx: AudioContext, when: number, accent: boolean): void {
+export function click(
+  ctx: AudioContext,
+  accent: boolean,
+  when = ctx.currentTime,
+): void {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.frequency.value = accent ? 880 : 620;
@@ -350,18 +373,16 @@ export function clickAt(ctx: AudioContext, when: number, accent: boolean): void 
 }
 ```
 
-Keep `click()` for any leftover caller, or switch callers to `clickAt`.
-
 In `SliceClient.runTimedSlice`:
 
 - Record `const origin = ctx.currentTime`.
 - Count-in beat `i` starts at `origin + i * beatMs(tempo) / 1000`.
-- Beat 0 audio time is `origin + 4 * beatMs(tempo) / 1000`.
-- Convert that to wall time once: `beatZeroMs = Date.now() + (beatZeroAudio - ctx.currentTime) * 1000`.
-- Schedule every audible click with `clickAt`.
+- Beat 0 audio time is `origin + 4 * beatMs(tempo) / 1000`. Store it in `beatZeroAudio`.
+- Schedule every audible click with `click(ctx, accent, when)`.
 - Drive `playhead` with `requestAnimationFrame`: `beatFromElapsed((ctx.currentTime - origin) * 1000, tempo) - 4`.
-- Open collection 200 ms before beat 0 using the same origin.
-- MIDI `atMs` uses `midiAtMs(Date.now(), beatZeroMs)`.
+- Open collection when `ctx.currentTime >= beatZeroAudio - SLICE_EARLY_MS / 1000`.
+- Close collection when `ctx.currentTime >= beatZeroAudio + endMs / 1000`.
+- MIDI `atMs` uses `midiAtMs(ctx.currentTime, beatZeroAudio)`.
 - Remove the 50 ms `setInterval`.
 - Remove the `Playhead beat` paragraph. Show `countInNumber(playhead)` while it is not null.
 - If audio cannot start, set `The sound could not start.` and do not collect.
@@ -402,6 +423,7 @@ Then Thermos, draft PR, CI, merge when green.
 
 **Files:**
 - Create: `src/lib/feedback.ts`
+- Create: `src/lib/heldNotes.ts`
 - Create: `tests/feedback.test.ts`
 - Modify: `src/components/Keyboard.tsx`
 - Modify: `src/components/Staff.tsx`
@@ -515,7 +537,11 @@ Use `keyClass` and keep `white` / `black` in the class list.
 
 `Staff` accepts `statuses?: (Status | null)[]` aligned with `notes`. Color each note with `staffInk`.
 
-`LessonClient` and `SliceClient` subscribe to MIDI note on and note off, keep `held` MIDI numbers, and pass the latest judged `{ midi, status }`. Mouse down holds a key; mouse up releases it. Slice staff gets `results` as `statuses`. Remove the loose Correct/Late/Wrong word row. Show the latest status next to the staff as `Correct`, `Late`, or `Wrong`.
+Create `src/lib/heldNotes.ts` with `holdNote(held, midi)` and `releaseNote(held, midi)`. `LessonClient` and `SliceClient` use that helper for MIDI and mouse. Pass `judged` to Keyboard only for the matching midi: `keyClass({ ..., judged: judged?.midi === midi ? judged.status : null })`. Mouse down holds a key; mouse up releases it.
+
+Slice staff statuses: for each note, if the window is still open and the result is `late` with no matching attack yet, pass `null` so the note stays uncolored. After the window closes, pass the judge status. Remove the loose Correct/Late/Wrong word row. Show the latest closed status next to the staff as `Correct`, `Late`, or `Wrong`.
+
+Listen sets `held` and the staff current note to the sounding MIDI for the tone duration, then clears them.
 
 Add CSS:
 
@@ -548,7 +574,7 @@ On Middle C, press a key and confirm it lights. After the first correct key, con
 git checkout main
 git pull
 git checkout -b feat/played-key-feedback
-git add src/lib/feedback.ts tests/feedback.test.ts src/components/Keyboard.tsx src/components/Staff.tsx src/components/LessonClient.tsx src/components/SliceClient.tsx src/app/globals.css
+git add src/lib/feedback.ts src/lib/heldNotes.ts tests/feedback.test.ts src/components/Keyboard.tsx src/components/Staff.tsx src/components/LessonClient.tsx src/components/SliceClient.tsx src/app/globals.css
 git commit -m "Light played keys and color judged notes on the staff."
 ```
 
@@ -563,7 +589,7 @@ Then Thermos, draft PR, CI, merge when green.
 - Modify: `src/app/page.tsx`
 - Modify: `src/components/LessonClient.tsx`
 - Modify: `src/components/SliceClient.tsx`
-- Modify: `src/app/layout.tsx`
+- Modify: `src/components/Keyboard.tsx`
 
 **Interfaces:**
 - Consumes: catalog `open` and `passed` flags from `catalogProgress`
@@ -640,7 +666,7 @@ Open Practice, Middle C, and Hands together phrase 1 at desktop width. Confirm t
 git checkout main
 git pull
 git checkout -b feat/practice-layout
-git add src/app/globals.css src/app/page.tsx src/components/LessonClient.tsx src/components/SliceClient.tsx src/app/layout.tsx tests/environment.test.ts src/components/Keyboard.tsx
+git add src/app/globals.css src/app/page.tsx src/components/LessonClient.tsx src/components/SliceClient.tsx tests/environment.test.ts src/components/Keyboard.tsx
 git commit -m "Give Practice and the practice room a clearer modern layout."
 ```
 
@@ -650,10 +676,10 @@ Then Thermos, draft PR, CI, merge when green.
 
 ## Self-review
 
-- Lesson idle start, first-key-as-first-note, ignored wrong keys: Task 2.
-- Shared audio clock, rAF playhead, count-in 4-3-2-1, remove Playhead beat: Task 3.
-- 750 ms window and ADR 0009: Task 1.
-- Played-key light, staff colors, Listen highlight can land in Task 4; Listen highlight uses the same `held` / current note path.
+- Lesson idle start, first-key-as-first-note, ignored wrong keys, ADR 0010, spec Judge sentence: Task 2.
+- Shared audio clock for click, playhead, collection, and MIDI `atMs`; rAF playhead; count-in 4-3-2-1; remove Playhead beat: Task 3.
+- 750 ms window, ADR 0009, and SliceClient Late hide using that window: Task 1.
+- Played-key light, staff colors, hidden premature Late, Listen highlight: Task 4.
 - Modern layout, card grid, highlighted next step, larger keyboard: Task 5.
 - Default tempos unchanged: Global Constraints.
 - Tutor silence unchanged: no tutor task edits.
