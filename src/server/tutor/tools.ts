@@ -1,11 +1,4 @@
-import {
-  LESSONS,
-  SLICES,
-  lessonById,
-  rangedSlice,
-  sliceBarCount,
-  sliceById,
-} from "../content";
+import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
 import { completedMap, readLastAttempt, readProgress } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
@@ -51,12 +44,7 @@ export function listAllowedTasks(): ProposedTask[] {
   if (attempt?.kind === "slice") {
     const slice = sliceById(attempt.id);
     if (slice && openSlice(slice.id)) {
-      const ranged = rangedSlice(slice, attempt.fromBar, attempt.toBar) ?? slice;
-      const loop = weakestBarLoop(
-        ranged.notes,
-        attempt.results,
-        attempt.fromBar ?? 1,
-      );
+      const loop = weakestBarLoop(slice, attempt);
       if (loop) {
         tasks.push({
           kind: "bar_loop",

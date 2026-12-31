@@ -1,12 +1,16 @@
+import { rangedSlice, type Slice } from "../content";
+
 export function weakestBarLoop(
-  notes: { measure: number }[],
-  results: string[],
-  originBar: number,
+  slice: Slice,
+  attempt: { results: string[]; fromBar?: number; toBar?: number },
 ): { fromBar: number; toBar: number } | null {
+  const ranged = rangedSlice(slice, attempt.fromBar, attempt.toBar);
+  if (!ranged || ranged.notes.length !== attempt.results.length) return null;
+  const originBar = attempt.fromBar ?? 1;
   const misses = new Map<number, number>();
-  results.forEach((status, index) => {
+  attempt.results.forEach((status, index) => {
     if (status === "correct") return;
-    const measure = notes[index]?.measure;
+    const measure = ranged.notes[index]?.measure;
     if (measure == null) return;
     const bar = originBar + measure;
     misses.set(bar, (misses.get(bar) ?? 0) + 1);
