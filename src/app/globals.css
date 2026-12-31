@@ -62,7 +62,16 @@ header {
   background: #f7f3ea;
   color: #222;
 }
-.key.white { width: 36px; height: 140px; }
+.key.white {
+  width: 36px;
+  height: 140px;
+  padding: 0 0 8px;
+  font-size: 12px;
+  line-height: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
 .key.black {
   width: 22px;
   height: 88px;

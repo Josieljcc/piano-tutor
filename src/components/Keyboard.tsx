@@ -1,4 +1,4 @@
-import { isBlack, noteName } from "@/lib/notes";
+import { isBlack, keyFace, noteName } from "@/lib/notes";
 
 const LOW = 48;
 const HIGH = 72;
@@ -25,7 +25,7 @@ export function Keyboard({
           aria-label={noteName(midi)}
           onClick={() => onNote(midi)}
         >
-          {midi === 60 ? "Middle C" : midi % 12 === 0 ? noteName(midi) : ""}
+          {keyFace(midi)}
         </button>
       ))}
       {Array.from({ length: HIGH - LOW + 1 }, (_, i) => LOW + i)
