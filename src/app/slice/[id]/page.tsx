@@ -11,7 +11,12 @@ export default async function SlicePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tempo?: string; fromBar?: string; toBar?: string }>;
+  searchParams: Promise<{
+    tempo?: string;
+    fromBar?: string;
+    toBar?: string;
+    restart?: string;
+  }>;
 }) {
   const { id } = await params;
   const query = await searchParams;
@@ -26,6 +31,7 @@ export default async function SlicePage({
   const tempo = Number(query.tempo);
   return (
     <SliceClient
+      key={`${id}:${Number.isFinite(tempo) ? tempo : ""}:${fromBar ?? ""}:${toBar ?? ""}:${query.restart ?? ""}`}
       slice={ranged}
       initialTempo={Number.isFinite(tempo) ? tempo : ranged.tempoBpm}
       fromBar={fromBar}

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
@@ -28,6 +30,7 @@ export function LessonClient({
   const doneRef = useRef(false);
   const started = useRef(Date.now());
   const audio = useRef<AudioContext | null>(null);
+  const alive = useRef(true);
   const current = lesson.steps[index];
 
   async function hear(note: number) {
@@ -47,14 +50,16 @@ export function LessonClient({
         body: JSON.stringify({ answers: next }),
       });
       if (!response.ok) {
-        setSaveError("The attempt could not be saved.");
+        if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
+      notifyCatalogChanged();
+      if (!alive.current) return;
       setResults(body.results);
       setSaved(true);
     } catch {
-      setSaveError("The attempt could not be saved.");
+      if (alive.current) setSaveError("The attempt could not be saved.");
     }
   }
 
@@ -89,6 +94,14 @@ export function LessonClient({
   }, [index, done]);
 
   useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      void audio.current?.close();
+    };
+  }, []);
+
+  useEffect(() => {
     return midi.subscribe((note, on) => {
       if (on) play(note);
     });
@@ -120,7 +133,9 @@ export function LessonClient({
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={persist && saved && !saveError} />
-      {done ? <a href="/">Back to practice</a> : null}
+      {done && (!persist || saved || saveError) ? (
+        <Link href="/">Back to practice</Link>
+      ) : null}
     </main>
   );
 }

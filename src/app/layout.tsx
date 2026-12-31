@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { MidiProvider } from "@/components/MidiProvider";
 import { MidiBar } from "@/components/MidiBar";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -15,7 +16,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <MidiProvider>
           <header>
-            <a href="/">Piano Tutor</a>
+            <Link href="/">Piano Tutor</Link>
             <div className="header-actions">
               <ThemeToggle />
               <MidiBar />

@@ -7,10 +7,13 @@ export const dynamic = "force-dynamic";
 
 export default async function DrillPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ midi: string }>;
+  searchParams: Promise<{ restart?: string }>;
 }) {
   const midi = Number((await params).midi);
+  const { restart } = await searchParams;
   if (!Number.isInteger(midi) || midi < 48 || midi > 72) notFound();
   const lesson: Lesson = {
     id: `drill-${midi}`,
@@ -23,5 +26,11 @@ export default async function DrillPage({
     intro: `Play ${noteName(midi)} four times.`,
     steps: [midi, midi, midi, midi],
   };
-  return <LessonClient lesson={lesson} persist={false} />;
+  return (
+    <LessonClient
+      key={`${lesson.id}:${restart ?? ""}`}
+      lesson={lesson}
+      persist={false}
+    />
+  );
 }

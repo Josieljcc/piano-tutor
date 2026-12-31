@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { notifyCatalogChanged } from "@/lib/catalog";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
@@ -43,6 +45,9 @@ export function SliceClient({
   const runningRef = useRef(false);
   const collectingRef = useRef(false);
   const audio = useRef<AudioContext | null>(null);
+  const runAbort = useRef<AbortController | null>(null);
+  const tickRef = useRef<number | null>(null);
+  const alive = useRef(true);
 
   async function context(): Promise<AudioContext> {
     audio.current ??= new AudioContext();
@@ -69,61 +74,76 @@ export function SliceClient({
     );
   }
 
+  function beginRun() {
+    runAbort.current?.abort();
+    const abort = new AbortController();
+    runAbort.current = abort;
+    return abort.signal;
+  }
+
   async function listen() {
-    const ctx = await context();
-    const beatMs = 60000 / tempo;
-    for (const note of slice.notes) {
-      window.setTimeout(() => tone(ctx, note.midi), note.startBeat * beatMs);
+    if (runningRef.current) return;
+    const signal = beginRun();
+    try {
+      const ctx = await context();
+      signal.throwIfAborted();
+      const beatMs = 60000 / tempo;
+      await Promise.all(
+        slice.notes.map((note) =>
+          wait(note.startBeat * beatMs, signal).then(() => tone(ctx, note.midi)),
+        ),
+      );
+    } catch (error) {
+      if (signal.aborted) return;
+      throw error;
     }
   }
 
-  async function start() {
-    if (runningRef.current) return;
-    runningRef.current = true;
-    collectingRef.current = false;
-    setRunning(true);
-    setFinished(false);
-    try {
-      const ctx = await context();
-      events.current = [];
-      setResults([]);
-      setSaveError("");
-      setFinished(false);
-      const beatMs = 60000 / clampTempo(tempo);
-      for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
-        if (audible) click(ctx, i === 0);
-        setPlayhead(-COUNT_IN_BEATS + i);
-        await wait(beatMs);
+  async function runTimedSlice(signal: AbortSignal) {
+    const ctx = await context();
+    signal.throwIfAborted();
+    events.current = [];
+    setResults([]);
+    setSaveError("");
+    const beatMs = 60000 / clampTempo(tempo);
+    for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
+      if (audible) click(ctx, i === 0);
+      setPlayhead(-COUNT_IN_BEATS + i);
+      await wait(beatMs, signal);
+    }
+    if (audible) click(ctx, false);
+    setPlayhead(-1);
+    await wait(beatMs - SLICE_EARLY_MS, signal);
+    startAt.current = Date.now() + SLICE_EARLY_MS;
+    collectingRef.current = true;
+    await wait(SLICE_EARLY_MS, signal);
+    const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
+    const endMs = lastBeat * beatMs + SLICE_LATE_TAIL_MS;
+    const started = Date.now();
+    let lastClick = -1;
+    tickRef.current = window.setInterval(() => {
+      const beat = (Date.now() - started) / beatMs;
+      setPlayhead(beat);
+      const whole = Math.floor(beat);
+      if (audible && whole !== lastClick && beat >= 0) {
+        lastClick = whole;
+        click(ctx, whole % 4 === 0);
       }
-      if (audible) click(ctx, false);
-      setPlayhead(-1);
-      await wait(beatMs - SLICE_EARLY_MS);
-      startAt.current = Date.now() + SLICE_EARLY_MS;
-      collectingRef.current = true;
-      await wait(SLICE_EARLY_MS);
-      const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
-      const endMs = lastBeat * beatMs + SLICE_LATE_TAIL_MS;
-      const started = Date.now();
-      let lastClick = -1;
-      const tick = window.setInterval(() => {
-        const beat = (Date.now() - started) / beatMs;
-        setPlayhead(beat);
-        const whole = Math.floor(beat);
-        if (audible && whole !== lastClick && beat >= 0) {
-          lastClick = whole;
-          click(ctx, whole % 4 === 0);
-        }
-      }, 50);
-      await wait(endMs);
-      window.clearInterval(tick);
-      collectingRef.current = false;
-      setPlayhead(null);
-      const judged = judgeSlice(
-        slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
-        events.current,
-        clampTempo(tempo),
-      );
-      setResults(judged);
+    }, 50);
+    await wait(endMs, signal);
+    stopTick();
+    collectingRef.current = false;
+    setPlayhead(null);
+    const judged = judgeSlice(
+      slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+      events.current,
+      clampTempo(tempo),
+    );
+    setResults(judged);
+  }
+
+  async function saveAttempt() {
+    try {
       const response = await fetch(`/api/slices/${slice.id}/attempts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -135,20 +155,57 @@ export function SliceClient({
         }),
       });
       if (!response.ok) {
-        setSaveError("The attempt could not be saved.");
+        if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
+      notifyCatalogChanged();
+      if (!alive.current) return;
       setResults(body.results);
       setFinished(true);
     } catch {
-      setSaveError("The attempt could not be saved.");
-    } finally {
-      collectingRef.current = false;
-      runningRef.current = false;
-      setRunning(false);
+      if (alive.current) setSaveError("The attempt could not be saved.");
     }
   }
+
+  async function start() {
+    if (runningRef.current) return;
+    const signal = beginRun();
+    runningRef.current = true;
+    collectingRef.current = false;
+    setRunning(true);
+    setFinished(false);
+    try {
+      await runTimedSlice(signal);
+      await saveAttempt();
+    } catch {
+      if (signal.aborted || !alive.current) return;
+      setSaveError("The slice could not be played.");
+    } finally {
+      stopTick();
+      collectingRef.current = false;
+      runningRef.current = false;
+      if (alive.current) setRunning(false);
+    }
+  }
+
+  function stopTick() {
+    if (tickRef.current == null) return;
+    window.clearInterval(tickRef.current);
+    tickRef.current = null;
+  }
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      runAbort.current?.abort();
+      collectingRef.current = false;
+      runningRef.current = false;
+      stopTick();
+      void audio.current?.close();
+    };
+  }, []);
 
   useEffect(() => {
     return midi.subscribe((note, on) => {
@@ -182,7 +239,13 @@ export function SliceClient({
         />
         Audible metronome
       </label>
-      <button type="button" onClick={() => void listen()} disabled={running}>
+      <button
+        type="button"
+        onClick={() => {
+          void listen().catch(() => undefined);
+        }}
+        disabled={running}
+      >
         Listen
       </button>
       <button type="button" onClick={() => void start()} disabled={running}>
@@ -204,7 +267,9 @@ export function SliceClient({
       </p>
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
-      <a href="/">Back to practice</a>
+      {!running && (results.length === 0 || finished || saveError) ? (
+        <Link href="/">Back to practice</Link>
+      ) : null}
     </main>
   );
 }
@@ -214,6 +279,18 @@ function clampTempo(value: number): number {
   return Math.min(140, Math.max(32, value));
 }
 
-function wait(ms: number) {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    let timer = 0;
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    timer = window.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
+  });
 }

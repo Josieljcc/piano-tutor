@@ -17,3 +17,7 @@ export function taskHref(
   const prefix = task.hand === "lh" ? "lh" : task.hand === "both" ? "ht" : "rh";
   return `/slice/ode-${prefix}-${phrase}`;
 }
+
+export function withRestart(href: string, restart: number): string {
+  return `${href}${href.includes("?") ? "&" : "?"}restart=${restart}`;
+}
