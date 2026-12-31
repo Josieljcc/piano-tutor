@@ -9,6 +9,7 @@ import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
 import { ensureAudio, TONE_MS, tone } from "@/lib/audio";
+import { lessonElapsedMs, lessonTimeoutOpen } from "@/lib/lessonClock";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
 import { judgeLesson, type LessonAnswer } from "@/server/judge/judge";
@@ -38,6 +39,7 @@ export function LessonClient({
   const [flash, setFlash] = useState<Flash | null>(null);
   const answers = useRef<LessonAnswer[]>([]);
   const doneRef = useRef(false);
+  const flashRef = useRef(false);
   const started = useRef(Date.now());
   const audio = useRef<AudioContext | null>(null);
   const alive = useRef(true);
@@ -87,12 +89,12 @@ export function LessonClient({
     answers.current = next;
     const judged = judgeLesson(lesson.steps.slice(0, next.length), next);
     setResults(judged);
+    flashRef.current = true;
     setFlash({
       midi: expected,
       played: answer.kind === "note" ? answer.midi : null,
       status: judged[judged.length - 1],
     });
-    started.current = Date.now();
     if (next.length >= lesson.steps.length) {
       doneRef.current = true;
       setDone(true);
@@ -104,6 +106,8 @@ export function LessonClient({
     flashTimer.current = window.setTimeout(() => {
       if (!alive.current) return;
       flashTimer.current = null;
+      flashRef.current = false;
+      started.current = Date.now();
       setFlash(null);
     }, FLASH_MS);
   }
@@ -119,7 +123,12 @@ export function LessonClient({
     record({
       kind: "note",
       midi: note,
-      elapsedMs: Date.now() - started.current,
+      elapsedMs: lessonElapsedMs({
+        answered: answers.current.length,
+        flashing: flashRef.current,
+        startedAt: started.current,
+        now: Date.now(),
+      }),
     });
   }
 
@@ -141,22 +150,29 @@ export function LessonClient({
     clearListen();
     await hear(note);
     setListenMidi(note);
-    keys.listenDown(note);
+    keys.listenHold(note);
     listenTimer.current = window.setTimeout(() => {
       if (!alive.current) return;
-      keys.listenUp(note);
       setListenMidi(null);
       listenTimer.current = null;
     }, TONE_MS);
   }
 
   useEffect(() => {
-    if (answers.current.length === 0 || done) return;
+    if (
+      !lessonTimeoutOpen({
+        answered: answers.current.length,
+        done,
+        flashing: flash != null,
+      })
+    ) {
+      return;
+    }
     const timer = window.setTimeout(() => {
       record({ kind: "timeout", elapsedMs: LESSON_LATE_MS });
     }, LESSON_LATE_MS);
     return () => window.clearTimeout(timer);
-  }, [results.length, done]);
+  }, [results.length, done, flash]);
 
   useEffect(() => {
     alive.current = true;

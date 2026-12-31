@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TONE_MS } from "@/lib/audio";
 import {
   holdListen,
   holdNote,
@@ -17,6 +18,17 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
   const [mouseHeld, setMouseHeld] = useState<number[]>([]);
   const [midiHeld, setMidiHeld] = useState<number[]>([]);
   const [listenHeld, setListenHeld] = useState<number[]>([]);
+  const listenTimers = useRef<number[]>([]);
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      for (const timer of listenTimers.current) window.clearTimeout(timer);
+      listenTimers.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     return midi.subscribe((note, on) => {
@@ -29,6 +41,12 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
     });
   }, [midi]);
 
+  function clearListen() {
+    for (const timer of listenTimers.current) window.clearTimeout(timer);
+    listenTimers.current = [];
+    setListenHeld([]);
+  }
+
   return {
     held: unionHeld(mouseHeld, midiHeld, listenHeld),
     mouseDown(note: number) {
@@ -38,14 +56,14 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
     mouseUp(note: number) {
       setMouseHeld((held) => releaseNote(held, note));
     },
-    listenDown(note: number) {
+    listenHold(note: number) {
       setListenHeld((held) => holdListen(held, note));
+      const timer = window.setTimeout(() => {
+        if (!alive.current) return;
+        setListenHeld((held) => releaseListen(held, note));
+      }, TONE_MS);
+      listenTimers.current.push(timer);
     },
-    listenUp(note: number) {
-      setListenHeld((held) => releaseListen(held, note));
-    },
-    clearListen() {
-      setListenHeld([]);
-    },
+    clearListen,
   };
 }

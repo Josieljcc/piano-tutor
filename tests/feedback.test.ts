@@ -6,7 +6,13 @@ import {
   staffInk,
 } from "../src/lib/feedback";
 import { judgeSliceMatch } from "../src/server/judge/judge";
-import { holdNote, releaseNote, unionHeld } from "../src/lib/heldNotes";
+import {
+  holdListen,
+  holdNote,
+  releaseListen,
+  releaseNote,
+  unionHeld,
+} from "../src/lib/heldNotes";
 
 describe("played-key feedback", () => {
   it("marks a held key", () => {
@@ -55,6 +61,10 @@ describe("held notes", () => {
   it("unions player and Listen holds without dropping either", () => {
     expect(unionHeld([60], [64], [60])).toEqual([60, 64]);
   });
+
+  it("keeps overlapping Listen holds of the same pitch", () => {
+    expect(releaseListen(holdListen(holdListen([], 60), 60), 60)).toEqual([60]);
+  });
 });
 
 describe("slice staff statuses", () => {
@@ -66,6 +76,7 @@ describe("slice staff statuses", () => {
   it("hides a premature late while the window is still open", () => {
     expect(
       sliceStaffStatuses({
+        notes,
         match: judgeSliceMatch(notes, [], 60),
         playheadBeat: 0.2,
         tempoBpm: 60,
@@ -77,6 +88,7 @@ describe("slice staff statuses", () => {
   it("keeps a late attack visible while the window is still open", () => {
     expect(
       sliceStaffStatuses({
+        notes,
         match: judgeSliceMatch(notes, [{ midi: 64, atMs: 751 }], 60),
         playheadBeat: 0.76,
         tempoBpm: 60,
@@ -88,12 +100,25 @@ describe("slice staff statuses", () => {
   it("shows late after the window closes with no attack", () => {
     expect(
       sliceStaffStatuses({
+        notes,
         match: judgeSliceMatch(notes, [], 60),
         playheadBeat: 0.9,
         tempoBpm: 60,
         running: true,
       })[0],
     ).toBe("late");
+  });
+
+  it("hides unmatched late while a run has no playhead yet", () => {
+    expect(
+      sliceStaffStatuses({
+        notes,
+        match: judgeSliceMatch(notes, [], 60),
+        playheadBeat: null,
+        tempoBpm: 60,
+        running: true,
+      }),
+    ).toEqual([null, null]);
   });
 });
 

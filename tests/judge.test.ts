@@ -81,9 +81,17 @@ describe("slice judge", () => {
       ),
     ).toMatchObject({
       notes: ["correct", "correct"],
-      events: ["correct", "wrong", "correct"],
-      assigned: [0, null, 1],
+      attacks: [
+        { midi: 64, status: "correct", assigned: 0 },
+        { midi: 50, status: "wrong", assigned: null },
+        { midi: 48, status: "correct", assigned: 1 },
+      ],
     });
+    expect(judgeSliceMatch(chord, [], 60)).not.toHaveProperty("closeMs");
+    expect(judgeSliceMatch(chord, [], 60)).not.toHaveProperty("inclusive");
+    expect(judgeSliceMatch(chord, [], 60)).not.toHaveProperty("matched");
+    expect(judgeSliceMatch(chord, [], 60)).not.toHaveProperty("events");
+    expect(judgeSliceMatch(chord, [], 60)).not.toHaveProperty("assigned");
   });
 
   it("does not let an extra wrong key erase a right key in the same chord", () => {

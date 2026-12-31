@@ -106,11 +106,10 @@ export function SliceClient({
     setListenIndexes((current) =>
       current.includes(index) ? current : [...current, index],
     );
-    keys.listenDown(note);
+    keys.listenHold(note);
     const timer = window.setTimeout(() => {
       if (!alive.current) return;
       setListenIndexes((current) => current.filter((item) => item !== index));
-      keys.listenUp(note);
     }, TONE_MS);
     listenTimers.current.push(timer);
   }
@@ -278,6 +277,10 @@ export function SliceClient({
   const staffStatuses = listening
     ? undefined
     : sliceStaffStatuses({
+        notes: slice.notes.map((note) => ({
+          midi: note.midi,
+          startBeat: note.startBeat,
+        })),
         match,
         playheadBeat: playhead,
         tempoBpm: clampTempo(tempo),

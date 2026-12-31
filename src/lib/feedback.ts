@@ -2,6 +2,7 @@ import type { Status } from "../server/judge/rules";
 import {
   sliceStaffStatuses as paintSliceStaff,
   type SliceMatch,
+  type SliceNote,
 } from "../server/judge/judge";
 
 export function keyClass(input: {
@@ -28,6 +29,7 @@ export function staffInk(input: {
 }
 
 export function sliceStaffStatuses(input: {
+  notes: SliceNote[];
   match: SliceMatch | null;
   playheadBeat: number | null;
   tempoBpm: number;
@@ -35,6 +37,7 @@ export function sliceStaffStatuses(input: {
 }): (Status | null)[] {
   if (!input.match) return [];
   return paintSliceStaff(
+    input.notes,
     input.match,
     input.playheadBeat,
     input.tempoBpm,
