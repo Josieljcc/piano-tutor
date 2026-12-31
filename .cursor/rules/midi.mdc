@@ -1,0 +1,17 @@
+---
+description: MIDI inputs and the Windows Bluetooth bridge
+globs: native/midi-win/**/*,src/server/midi/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# MIDI
+
+This Windows 10 PC does not expose the Bluetooth piano through WinMM or Web MIDI.
+
+- Bluetooth device name: `MIDI Piano (Bluetooth MIDI IN)`.
+- Open that port with the C# / WinRT bridge in `native/midi-win`.
+- Compile the bridge with Framework `csc.exe`. Do not add a .NET SDK requirement in the MVP.
+- USB devices use Web MIDI in Chrome or Edge.
+- Mouse clicks on the C3-C5 keyboard count as note-on events.
+- Stream live notes to the browser. Keep the judge on the server.
+- Do not bind the app beyond `127.0.0.1`.

@@ -1,0 +1,45 @@
+# Piano Tutor
+
+Local piano practice app with a deterministic MIDI judge and a local tutor model.
+
+The judge marks every note. The tutor never decides whether a note is correct. It stays quiet while you play, then explains the judge result, asks a question, and may propose the next allowed task.
+
+This repository starts with the agent environment. The piano UI lands in later pull requests.
+
+## Status
+
+Environment only. No staff, MIDI bridge, or tutor runtime yet.
+
+## Requirements
+
+- Windows 10
+- Node.js 24
+- pnpm 10
+- Chrome or Edge
+- Bluetooth piano named `MIDI Piano (Bluetooth MIDI IN)` for live practice
+- LM Studio with one 4B Q4 instruct model, later, for the tutor
+
+The app will bind to `127.0.0.1` only.
+
+## Setup
+
+```powershell
+corepack enable
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm eval
+```
+
+If `corepack enable` cannot write to `C:\Program Files\nodejs`, enable shims in a user directory and put that directory on `PATH`.
+
+## Docs
+
+- Agent contract: [AGENTS.md](AGENTS.md)
+- MVP spec: [docs/spec.md](docs/spec.md)
+- Decisions: [docs/adr](docs/adr)
+
+## License
+
+MIT

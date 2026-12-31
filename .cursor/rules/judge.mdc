@@ -1,0 +1,24 @@
+---
+description: MIDI judge ownership and timing windows
+globs: src/server/**/*.{ts,tsx},evals/**/*.{ts,json},docs/spec.md
+alwaysApply: false
+---
+
+# Judge
+
+The TypeScript judge is the only authority for `correct`, `wrong`, and `late`.
+
+- Lesson: right pitch within 3000 ms is correct; later is late; other pitch is wrong; silence by 7000 ms is late.
+- Slice: chord opens 200 ms early; correct through 650 ms after the beat; last tail 1200 ms.
+- Pass mark: at least 75 percent of graded notes correct.
+- Duration of a held note is not judged. Only the attack counts.
+- Do not change these numbers without an ADR.
+- Do not add a model grade, confidence score, or audio check.
+
+```ts
+// BAD
+status = modelSaysCorrect ? "correct" : judge(note);
+
+// GOOD
+status = judge(note);
+```

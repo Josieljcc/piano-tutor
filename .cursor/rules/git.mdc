@@ -1,0 +1,17 @@
+---
+description: Branch, commit, review, and merge rules
+alwaysApply: true
+---
+
+# Git
+
+- Work on a branch. Do not push to `main`. Do not force-push.
+- Do not commit unless Josiel asks.
+- Do not skip hooks.
+- Keep pull requests in draft while the branch is still moving.
+- Before review, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm eval`.
+- Run Thermos in this Cursor session: review pass and code-quality pass.
+- When the pull request is ready, comment `@coderabbitai review`.
+- Do not use the local 4B model for code review.
+- Josiel merges.
+- Never commit `.env`, SQLite data, or compiled MIDI bridge binaries.
