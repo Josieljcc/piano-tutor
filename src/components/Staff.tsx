@@ -1,9 +1,18 @@
 import { staffPos } from "@/lib/notes";
+import {
+  barBeats,
+  noteGlyph,
+  staffFrame,
+  staffLayout,
+  stemUp,
+  timeSigX,
+} from "@/lib/staff";
 
 type StaffNote = {
   midi: number;
   hand?: "rh" | "lh";
   startBeat?: number;
+  durBeat?: number;
 };
 
 export function Staff({
@@ -17,14 +26,12 @@ export function Staff({
   currentMidi?: number;
   playheadBeat?: number | null;
 }) {
-  const beats = notes.map((note, index) => note.startBeat ?? index);
-  const maxBeat = Math.max(0, ...beats);
-  const width = Math.max(280, 92 + (maxBeat + 1) * 36);
-  const height = clef === "grand" ? 180 : 120;
+  const layout = staffLayout({ notes });
+  const frame = staffFrame(clef);
   return (
     <svg
       className="staff"
-      viewBox={`0 0 ${width} ${height}`}
+      viewBox={`0 0 ${layout.width} ${frame.height}`}
       role="img"
       aria-label="Staff"
     >
@@ -33,23 +40,40 @@ export function Staff({
           <text x="18" y="22" fontSize="12">
             Treble
           </text>
-          <StaffLines y={28} />
+          <StaffLines y={frame.trebleTop} />
         </>
       ) : null}
       {clef !== "treble" ? (
         <>
-          <text x="18" y={clef === "grand" ? 102 : 22} fontSize="12">
+          <text x="18" y={frame.bassLabelY} fontSize="12">
             Bass
           </text>
-          <StaffLines y={clef === "grand" ? 108 : 28} />
+          <StaffLines y={frame.bassTop} />
         </>
       ) : null}
-      {playheadBeat != null && playheadBeat >= 0 ? (
+      {layout.timed ? (
+        <text x={timeSigX(layout)} y="22" fontSize="12">
+          4/4
+        </text>
+      ) : null}
+      {layout.timed
+        ? barBeats(layout.endBeat).map((beat) => (
+            <line
+              key={`bar-${beat}`}
+              x1={layout.barX(beat)}
+              x2={layout.barX(beat)}
+              y1={frame.barY1}
+              y2={frame.barY2}
+              stroke="currentColor"
+            />
+          ))
+        : null}
+      {playheadBeat != null ? (
         <line
-          x1={56 + playheadBeat * 36}
-          x2={56 + playheadBeat * 36}
-          y1={clef === "grand" ? 16 : 16}
-          y2={height - 12}
+          x1={layout.beatX(playheadBeat)}
+          x2={layout.beatX(playheadBeat)}
+          y1={16}
+          y2={frame.height - 12}
           stroke="#1f7a4d"
         />
       ) : null}
@@ -57,9 +81,13 @@ export function Staff({
         const useClef =
           clef === "grand" ? (note.hand === "lh" ? "bass" : "treble") : clef;
         const pos = staffPos(note.midi, useClef);
-        const base = useClef === "bass" && clef === "grand" ? 108 : 28;
+        const base = useClef === "bass" && clef === "grand" ? frame.bassTop : 28;
         const y = base + 48 - pos.step * 6;
-        const x = 56 + (note.startBeat ?? index) * 36;
+        const x = layout.beatX(note.startBeat ?? index);
+        const glyph = noteGlyph(note.durBeat);
+        const up = stemUp(pos.step);
+        const lit = note.midi === currentMidi;
+        const ink = lit ? "#7dd3a7" : "currentColor";
         return (
           <g key={`${note.midi}-${index}`}>
             {ledgerSteps(pos.step).map((step) => {
@@ -78,10 +106,21 @@ export function Staff({
             <ellipse
               cx={x}
               cy={y}
-              rx="8"
+              rx={glyph.stem ? 8 : 9}
               ry="6"
-              fill={note.midi === currentMidi ? "#7dd3a7" : "currentColor"}
+              fill={glyph.hollow ? "none" : ink}
+              stroke={ink}
+              strokeWidth={glyph.hollow ? 1.6 : 0}
             />
+            {glyph.stem ? (
+              <line
+                x1={up ? x + 7 : x - 7}
+                x2={up ? x + 7 : x - 7}
+                y1={y}
+                y2={up ? y - 32 : y + 32}
+                stroke={ink}
+              />
+            ) : null}
           </g>
         );
       })}
