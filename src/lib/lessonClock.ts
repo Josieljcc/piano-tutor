@@ -15,3 +15,12 @@ export function lessonTimeoutOpen(input: {
 }): boolean {
   return input.answered > 0 && !input.done && !input.flashing;
 }
+
+export function lessonFlashAccepts(input: {
+  flashing: boolean;
+  midi: number;
+  nextExpected: number | undefined;
+}): boolean {
+  if (!input.flashing) return true;
+  return input.nextExpected === input.midi;
+}

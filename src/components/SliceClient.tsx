@@ -77,7 +77,7 @@ export function SliceClient({
     if (atMs < -SLICE_EARLY_MS) return;
     events.current = [...events.current, { midi: note, atMs }];
     const next = judgeSliceMatch(
-      slice.notes.map((item) => ({ midi: item.midi, startBeat: item.startBeat })),
+      slice.notes,
       events.current,
       tempoRef.current,
     );
@@ -145,7 +145,7 @@ export function SliceClient({
     events.current = [];
     setMatch(
       judgeSliceMatch(
-        slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+        slice.notes,
         [],
         clampTempo(tempo),
       ),
@@ -187,7 +187,7 @@ export function SliceClient({
       tickRef.current = window.requestAnimationFrame(frame);
     });
     const next = judgeSliceMatch(
-      slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+      slice.notes,
       events.current,
       bpm,
     );
@@ -273,10 +273,7 @@ export function SliceClient({
     ? undefined
     : match
       ? sliceStaffStatuses(
-          slice.notes.map((note) => ({
-            midi: note.midi,
-            startBeat: note.startBeat,
-          })),
+          slice.notes,
           match,
           playhead,
           clampTempo(tempo),

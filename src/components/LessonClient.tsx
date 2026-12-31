@@ -9,7 +9,11 @@ import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
 import { ensureAudio, tone } from "@/lib/audio";
-import { lessonElapsedMs, lessonTimeoutOpen } from "@/lib/lessonClock";
+import {
+  lessonElapsedMs,
+  lessonFlashAccepts,
+  lessonTimeoutOpen,
+} from "@/lib/lessonClock";
 import { lessonView } from "@/lib/lessonView";
 import { noteName, statusWord } from "@/lib/notes";
 import type { Lesson } from "@/server/content";
@@ -45,6 +49,7 @@ export function LessonClient({
   const audio = useRef<AudioContext | null>(null);
   const alive = useRef(true);
   const flashTimer = useRef<number | null>(null);
+  const listenGen = useRef(0);
   const current = lesson.steps[index];
 
   async function hear(note: number) {
@@ -120,6 +125,15 @@ export function LessonClient({
       record({ kind: "note", midi: note, elapsedMs: 0 });
       return;
     }
+    if (
+      !lessonFlashAccepts({
+        flashing: flashRef.current,
+        midi: note,
+        nextExpected: lesson.steps[answers.current.length],
+      })
+    ) {
+      return;
+    }
     record({
       kind: "note",
       midi: note,
@@ -143,11 +157,14 @@ export function LessonClient({
     if (current == null && flash == null) return;
     const note = flash?.midi ?? current;
     if (note == null) return;
+    const gen = listenGen.current + 1;
+    listenGen.current = gen;
     clearListen();
     await hear(note);
+    if (!alive.current || listenGen.current !== gen) return;
     setListenMidi(note);
     keys.listenHold(note, () => {
-      if (!alive.current) return;
+      if (!alive.current || listenGen.current !== gen) return;
       setListenMidi(null);
     });
   }

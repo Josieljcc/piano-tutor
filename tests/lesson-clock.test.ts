@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { lessonElapsedMs, lessonTimeoutOpen } from "../src/lib/lessonClock";
+import {
+  lessonElapsedMs,
+  lessonFlashAccepts,
+  lessonTimeoutOpen,
+} from "../src/lib/lessonClock";
 
 describe("lesson clock", () => {
   it("keeps the first idle key at elapsed 0", () => {
@@ -45,5 +49,23 @@ describe("lesson clock", () => {
     expect(lessonTimeoutOpen({ answered: 1, done: false, flashing: false })).toBe(
       true,
     );
+  });
+
+  it("accepts a repeated pitch during the flash", () => {
+    expect(
+      lessonFlashAccepts({ flashing: true, midi: 60, nextExpected: 60 }),
+    ).toBe(true);
+  });
+
+  it("ignores the still-lit previous key when the next note is different", () => {
+    expect(
+      lessonFlashAccepts({ flashing: true, midi: 62, nextExpected: 64 }),
+    ).toBe(false);
+  });
+
+  it("accepts the next pitch if it is played during the flash", () => {
+    expect(
+      lessonFlashAccepts({ flashing: true, midi: 64, nextExpected: 64 }),
+    ).toBe(true);
   });
 });

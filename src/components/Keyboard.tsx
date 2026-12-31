@@ -96,6 +96,7 @@ function Key({
       style={{ left: `${left}px` }}
       aria-label={noteName(midi)}
       onPointerDown={(event) => {
+        if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
         pressed.current = true;
         onNote(midi);
