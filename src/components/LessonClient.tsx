@@ -49,18 +49,15 @@ export function LessonClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ answers: next }),
       });
-      if (!alive.current) {
-        if (response.ok) notifyCatalogChanged();
-        return;
-      }
       if (!response.ok) {
-        setSaveError("The attempt could not be saved.");
+        if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
+      notifyCatalogChanged();
+      if (!alive.current) return;
       setResults(body.results);
       setSaved(true);
-      notifyCatalogChanged();
     } catch {
       if (alive.current) setSaveError("The attempt could not be saved.");
     }

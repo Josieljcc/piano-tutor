@@ -1,3 +1,5 @@
+"use client";
+
 export const CATALOG_EVENT = "piano-catalog";
 
 export function notifyCatalogChanged() {

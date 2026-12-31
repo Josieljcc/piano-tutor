@@ -98,55 +98,51 @@ export function SliceClient({
     }
   }
 
-  async function start() {
-    if (runningRef.current) return;
-    const signal = beginRun();
-    runningRef.current = true;
-    collectingRef.current = false;
-    setRunning(true);
-    setFinished(false);
-    try {
-      const ctx = await context();
-      signal.throwIfAborted();
-      events.current = [];
-      setResults([]);
-      setSaveError("");
-      setFinished(false);
-      const beatMs = 60000 / clampTempo(tempo);
-      for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
-        if (audible) click(ctx, i === 0);
-        setPlayhead(-COUNT_IN_BEATS + i);
-        await wait(beatMs, signal);
+  async function runTimedSlice(signal: AbortSignal) {
+    const ctx = await context();
+    signal.throwIfAborted();
+    events.current = [];
+    setResults([]);
+    setSaveError("");
+    const beatMs = 60000 / clampTempo(tempo);
+    for (let i = 0; i < COUNT_IN_BEATS - 1; i += 1) {
+      if (audible) click(ctx, i === 0);
+      setPlayhead(-COUNT_IN_BEATS + i);
+      await wait(beatMs, signal);
+    }
+    if (audible) click(ctx, false);
+    setPlayhead(-1);
+    await wait(beatMs - SLICE_EARLY_MS, signal);
+    startAt.current = Date.now() + SLICE_EARLY_MS;
+    collectingRef.current = true;
+    await wait(SLICE_EARLY_MS, signal);
+    const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
+    const endMs = lastBeat * beatMs + SLICE_LATE_TAIL_MS;
+    const started = Date.now();
+    let lastClick = -1;
+    tickRef.current = window.setInterval(() => {
+      const beat = (Date.now() - started) / beatMs;
+      setPlayhead(beat);
+      const whole = Math.floor(beat);
+      if (audible && whole !== lastClick && beat >= 0) {
+        lastClick = whole;
+        click(ctx, whole % 4 === 0);
       }
-      if (audible) click(ctx, false);
-      setPlayhead(-1);
-      await wait(beatMs - SLICE_EARLY_MS, signal);
-      startAt.current = Date.now() + SLICE_EARLY_MS;
-      collectingRef.current = true;
-      await wait(SLICE_EARLY_MS, signal);
-      const lastBeat = Math.max(...slice.notes.map((note) => note.startBeat), 0);
-      const endMs = lastBeat * beatMs + SLICE_LATE_TAIL_MS;
-      const started = Date.now();
-      let lastClick = -1;
-      tickRef.current = window.setInterval(() => {
-        const beat = (Date.now() - started) / beatMs;
-        setPlayhead(beat);
-        const whole = Math.floor(beat);
-        if (audible && whole !== lastClick && beat >= 0) {
-          lastClick = whole;
-          click(ctx, whole % 4 === 0);
-        }
-      }, 50);
-      await wait(endMs, signal);
-      stopTick();
-      collectingRef.current = false;
-      setPlayhead(null);
-      const judged = judgeSlice(
-        slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
-        events.current,
-        clampTempo(tempo),
-      );
-      setResults(judged);
+    }, 50);
+    await wait(endMs, signal);
+    stopTick();
+    collectingRef.current = false;
+    setPlayhead(null);
+    const judged = judgeSlice(
+      slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+      events.current,
+      clampTempo(tempo),
+    );
+    setResults(judged);
+  }
+
+  async function saveAttempt() {
+    try {
       const response = await fetch(`/api/slices/${slice.id}/attempts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -167,14 +163,32 @@ export function SliceClient({
       setResults(body.results);
       setFinished(true);
     } catch {
-      if (signal.aborted || !alive.current) return;
-      setSaveError("The attempt could not be saved.");
+      if (alive.current) setSaveError("The attempt could not be saved.");
+    }
+  }
+
+  async function start() {
+    if (runningRef.current) return;
+    const signal = beginRun();
+    runningRef.current = true;
+    collectingRef.current = false;
+    setRunning(true);
+    setFinished(false);
+    try {
+      await runTimedSlice(signal);
+    } catch {
+      if (!signal.aborted && alive.current) {
+        setSaveError("The attempt could not be saved.");
+      }
+      return;
     } finally {
       stopTick();
       collectingRef.current = false;
       runningRef.current = false;
       if (alive.current) setRunning(false);
     }
+    if (!alive.current) return;
+    await saveAttempt();
   }
 
   function stopTick() {
@@ -267,18 +281,16 @@ function clampTempo(value: number): number {
 
 function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
-      return;
-    }
+    let timer = 0;
     const onAbort = () => {
       window.clearTimeout(timer);
       reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
     };
-    const timer = window.setTimeout(() => {
+    timer = window.setTimeout(() => {
       signal.removeEventListener("abort", onAbort);
       resolve();
     }, ms);
     signal.addEventListener("abort", onAbort, { once: true });
+    if (signal.aborted) onAbort();
   });
 }
