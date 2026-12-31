@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CatalogRefresh } from "@/components/CatalogRefresh";
 import { catalogProgress } from "@/server/unlock";
 import { completedMap } from "@/server/store";
 
@@ -8,6 +9,7 @@ export default function HomePage() {
   const catalog = catalogProgress(completedMap("lesson"), completedMap("slice"));
   return (
     <main>
+      <CatalogRefresh />
       <h1>Practice</h1>
       <p className="muted">
         Read the staff, play the piano or the on-screen keyboard, then continue.

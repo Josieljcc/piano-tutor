@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { notifyCatalogChanged } from "./CatalogRefresh";
 import { Keyboard } from "./Keyboard";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
@@ -44,7 +45,7 @@ export function SliceClient({
   const runningRef = useRef(false);
   const collectingRef = useRef(false);
   const audio = useRef<AudioContext | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
 
   async function context(): Promise<AudioContext> {
@@ -72,31 +73,37 @@ export function SliceClient({
     );
   }
 
+  function beginRun() {
+    runAbort.current?.abort();
+    const abort = new AbortController();
+    runAbort.current = abort;
+    return abort.signal;
+  }
+
   async function listen() {
-    const signal = abortRef.current?.signal;
-    if (!signal || signal.aborted) return;
-    const ctx = await context();
-    if (signal.aborted) return;
-    const beatMs = 60000 / tempo;
-    for (const note of slice.notes) {
-      void wait(note.startBeat * beatMs, signal)
-        .then(() => {
-          if (!signal.aborted) tone(ctx, note.midi);
-        })
-        .catch(() => undefined);
+    const signal = beginRun();
+    try {
+      const ctx = await context();
+      const beatMs = 60000 / tempo;
+      await Promise.all(
+        slice.notes.map((note) =>
+          wait(note.startBeat * beatMs, signal).then(() => tone(ctx, note.midi)),
+        ),
+      );
+    } catch {
+      return;
     }
   }
 
   async function start() {
-    const signal = abortRef.current?.signal;
-    if (!signal || signal.aborted || runningRef.current) return;
+    if (runningRef.current) return;
+    const signal = beginRun();
     runningRef.current = true;
     collectingRef.current = false;
     setRunning(true);
     setFinished(false);
     try {
       const ctx = await context();
-      if (signal.aborted) return;
       events.current = [];
       setResults([]);
       setSaveError("");
@@ -118,7 +125,6 @@ export function SliceClient({
       const started = Date.now();
       let lastClick = -1;
       tickRef.current = window.setInterval(() => {
-        if (signal.aborted) return;
         const beat = (Date.now() - started) / beatMs;
         setPlayhead(beat);
         const whole = Math.floor(beat);
@@ -147,12 +153,13 @@ export function SliceClient({
           toBar,
         }),
       });
-      if (signal.aborted) return;
       if (!response.ok) {
-        setSaveError("The attempt could not be saved.");
+        if (!signal.aborted) setSaveError("The attempt could not be saved.");
         return;
       }
       const body = (await response.json()) as { results: Status[] };
+      notifyCatalogChanged();
+      if (signal.aborted) return;
       setResults(body.results);
       setFinished(true);
     } catch {
@@ -173,13 +180,12 @@ export function SliceClient({
   }
 
   useEffect(() => {
-    const abort = new AbortController();
-    abortRef.current = abort;
     return () => {
-      abort.abort();
+      runAbort.current?.abort();
       collectingRef.current = false;
       runningRef.current = false;
       stopTick();
+      void audio.current?.close();
     };
   }, []);
 

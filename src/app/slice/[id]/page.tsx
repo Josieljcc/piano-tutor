@@ -26,7 +26,7 @@ export default async function SlicePage({
   const tempo = Number(query.tempo);
   return (
     <SliceClient
-      key={`${id}:${query.tempo ?? ""}:${query.fromBar ?? ""}:${query.toBar ?? ""}`}
+      key={`${id}:${Number.isFinite(tempo) ? tempo : ""}:${fromBar ?? ""}:${toBar ?? ""}`}
       slice={ranged}
       initialTempo={Number.isFinite(tempo) ? tempo : ranged.tempoBpm}
       fromBar={fromBar}
