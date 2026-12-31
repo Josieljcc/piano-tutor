@@ -1,3 +1,6 @@
+export const TONE_SECONDS = 0.45;
+export const TONE_MS = 450;
+
 export function midiToFreq(midi: number): number {
   return 440 * 2 ** ((midi - 69) / 12);
 }
@@ -6,7 +9,11 @@ export async function ensureAudio(ctx: AudioContext): Promise<void> {
   if (ctx.state === "suspended") await ctx.resume();
 }
 
-export function tone(ctx: AudioContext, midi: number, duration = 0.45): void {
+export function tone(
+  ctx: AudioContext,
+  midi: number,
+  duration = TONE_SECONDS,
+): void {
   const now = ctx.currentTime;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();

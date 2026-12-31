@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { judgeLesson, judgeSlice } from "../src/server/judge/judge";
+import {
+  judgeLesson,
+  judgeSlice,
+  judgeSliceMatch,
+} from "../src/server/judge/judge";
 import { passed } from "../src/server/judge/rules";
 
 describe("lesson judge", () => {
@@ -58,6 +62,28 @@ describe("slice judge", () => {
 
   it("marks an unmatched pitch wrong", () => {
     expect(judgeSlice(notes, [{ midi: 60, atMs: 0 }], 60)[0]).toBe("wrong");
+  });
+
+  it("marks a matched attack and an extra chord key from the same assignment", () => {
+    const chord = [
+      { midi: 64, startBeat: 0 },
+      { midi: 48, startBeat: 0 },
+    ];
+    expect(
+      judgeSliceMatch(
+        chord,
+        [
+          { midi: 64, atMs: 10 },
+          { midi: 50, atMs: 20 },
+          { midi: 48, atMs: 30 },
+        ],
+        60,
+      ),
+    ).toEqual({
+      notes: ["correct", "correct"],
+      events: ["correct", "wrong", "correct"],
+      assigned: [0, null, 1],
+    });
   });
 
   it("does not let an extra wrong key erase a right key in the same chord", () => {

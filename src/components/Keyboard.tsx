@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { keyClass } from "@/lib/feedback";
 import { isBlack, keyFace, noteName } from "@/lib/notes";
 import type { Status } from "@/server/judge/rules";
@@ -82,15 +83,24 @@ function Key({
   onRelease?: (midi: number) => void;
 }) {
   const status = judged.find((item) => item.midi === midi)?.status ?? null;
+  const pressed = useRef(false);
+  function release() {
+    if (!pressed.current) return;
+    pressed.current = false;
+    onRelease?.(midi);
+  }
   return (
     <button
       type="button"
       className={`${keyClass({ midi, held, lit, judged: status })} ${className}`}
       style={{ left: `${left}px` }}
       aria-label={noteName(midi)}
-      onMouseDown={() => onNote(midi)}
-      onMouseUp={() => onRelease?.(midi)}
-      onMouseLeave={() => onRelease?.(midi)}
+      onMouseDown={() => {
+        pressed.current = true;
+        onNote(midi);
+      }}
+      onMouseUp={release}
+      onMouseLeave={release}
     >
       {face}
     </button>

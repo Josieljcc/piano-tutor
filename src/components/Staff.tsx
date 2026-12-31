@@ -20,14 +20,12 @@ type StaffNote = {
 export function Staff({
   notes,
   clef,
-  currentMidi,
   currentIndexes,
   playheadBeat,
   statuses,
 }: {
   notes: StaffNote[];
   clef: "treble" | "bass" | "grand";
-  currentMidi?: number;
   currentIndexes?: number[];
   playheadBeat?: number | null;
   statuses?: (Status | null)[];
@@ -93,9 +91,7 @@ export function Staff({
         const glyph = noteGlyph(note.durBeat);
         const up = stemUp(pos.step);
         const ink = staffInk({
-          current:
-            note.midi === currentMidi ||
-            Boolean(currentIndexes?.includes(index)),
+          current: Boolean(currentIndexes?.includes(index)),
           status: statuses?.[index],
         });
         return (
