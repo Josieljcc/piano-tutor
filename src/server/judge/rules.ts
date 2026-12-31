@@ -1,7 +1,7 @@
 export const LESSON_CORRECT_MS = 3000;
 export const LESSON_LATE_MS = 7000;
 export const SLICE_EARLY_MS = 200;
-export const SLICE_CORRECT_AFTER_MS = 650;
+export const SLICE_CORRECT_AFTER_MS = 750;
 export const SLICE_LATE_TAIL_MS = 1200;
 
 export type Status = "correct" | "wrong" | "late";

@@ -68,8 +68,8 @@ Song slice, attack only, duration is not judged:
 - Chord opens 200 ms before the beat
 - A non-last chord closes when the next chord opens
 - The last chord closes 1200 ms after its beat
-- Right pitch from the open until 650 ms after the beat: correct
-- Right pitch after 650 ms, while the window is still open: late
+- Right pitch from the open until 750 ms after the beat: correct
+- Right pitch after 750 ms, while the window is still open: late
 - A pitch that matches nothing in the chord: wrong
 - A written note with no key in the window: late
 - Extra wrong key does not erase a right key in the same chord

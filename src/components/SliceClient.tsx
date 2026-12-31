@@ -14,6 +14,7 @@ import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
 import { judgeSlice } from "@/server/judge/judge";
 import {
+  SLICE_CORRECT_AFTER_MS,
   SLICE_EARLY_MS,
   SLICE_LATE_TAIL_MS,
   type Status,
@@ -261,7 +262,8 @@ export function SliceClient({
           if (
             running &&
             status === "late" &&
-            (playhead ?? -1) < startBeat + 0.65
+            (playhead ?? -1) <
+            startBeat + SLICE_CORRECT_AFTER_MS / (60000 / tempo)
           ) {
             return null;
           }
