@@ -10,6 +10,7 @@ import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
 import { click, ensureAudio, tone } from "@/lib/audio";
 import { statusWord } from "@/lib/notes";
+import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
 import { judgeSlice } from "@/server/judge/judge";
 import {
@@ -17,8 +18,6 @@ import {
   SLICE_LATE_TAIL_MS,
   type Status,
 } from "@/server/judge/rules";
-
-const COUNT_IN_BEATS = 4;
 
 export function SliceClient({
   slice,

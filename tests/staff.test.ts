@@ -1,20 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   barBeats,
+  isTimedScore,
   noteGlyph,
-  playheadX,
   staffLayout,
   stemUp,
+  timeSigX,
 } from "../src/lib/staff";
 
 describe("staff layout", () => {
+  it("treats notes with start beats as a timed score", () => {
+    expect(isTimedScore([{ midi: 60 }])).toBe(false);
+    expect(isTimedScore([{ startBeat: 0, durBeat: 1 }])).toBe(true);
+  });
+
   it("places a two-bar phrase on three bar lines", () => {
     const layout = staffLayout({
       notes: [
         { startBeat: 0, durBeat: 1 },
         { startBeat: 7, durBeat: 1 },
       ],
-      countIn: false,
     });
     expect(barBeats(layout.endBeat)).toEqual([0, 4, 8]);
     expect(layout.barX(0)).toBeLessThan(layout.beatX(0));
@@ -22,14 +27,13 @@ describe("staff layout", () => {
     expect(layout.width).toBeGreaterThan(layout.barX(8));
   });
 
-  it("keeps the count-in playhead on the staff", () => {
+  it("keeps the count-in playhead on the staff and clear of 4/4", () => {
     const layout = staffLayout({
       notes: [{ startBeat: 0, durBeat: 1 }],
-      countIn: true,
     });
-    expect(playheadX(layout, -4)).toBeGreaterThanOrEqual(16);
-    expect(playheadX(layout, -1)).toBeLessThan(layout.beatX(0));
-    expect(playheadX(layout, 0)).toBe(layout.beatX(0));
+    expect(layout.beatX(-4)).toBeGreaterThanOrEqual(16);
+    expect(layout.beatX(-1)).toBeLessThan(layout.beatX(0));
+    expect(timeSigX(layout) + 20).toBeLessThan(layout.beatX(-1));
   });
 
   it("draws quarter, half, and whole notes from duration", () => {
