@@ -1,3 +1,4 @@
+import { staffInk } from "@/lib/feedback";
 import { staffPos } from "@/lib/notes";
 import {
   barBeats,
@@ -7,6 +8,7 @@ import {
   stemUp,
   timeSigX,
 } from "@/lib/staff";
+import type { Status } from "@/server/judge/rules";
 
 type StaffNote = {
   midi: number;
@@ -19,12 +21,16 @@ export function Staff({
   notes,
   clef,
   currentMidi,
+  currentIndexes,
   playheadBeat,
+  statuses,
 }: {
   notes: StaffNote[];
   clef: "treble" | "bass" | "grand";
   currentMidi?: number;
+  currentIndexes?: number[];
   playheadBeat?: number | null;
+  statuses?: (Status | null)[];
 }) {
   const layout = staffLayout({ notes });
   const frame = staffFrame(clef);
@@ -86,8 +92,12 @@ export function Staff({
         const x = layout.beatX(note.startBeat ?? index);
         const glyph = noteGlyph(note.durBeat);
         const up = stemUp(pos.step);
-        const lit = note.midi === currentMidi;
-        const ink = lit ? "#7dd3a7" : "currentColor";
+        const ink = staffInk({
+          current:
+            note.midi === currentMidi ||
+            Boolean(currentIndexes?.includes(index)),
+          status: statuses?.[index],
+        });
         return (
           <g key={`${note.midi}-${index}`}>
             {ledgerSteps(pos.step).map((step) => {

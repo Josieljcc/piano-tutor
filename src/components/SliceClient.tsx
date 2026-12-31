@@ -9,17 +9,19 @@ import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
 import { useMidi } from "./MidiProvider";
 import { click, ensureAudio, tone } from "@/lib/audio";
-import { statusWord } from "@/lib/notes";
+import { sliceJudgedKeys, sliceStaffStatuses } from "@/lib/feedback";
+import { holdNote, releaseNote } from "@/lib/heldNotes";
 import { beatFromElapsed, beatMs, countInNumber, midiAtMs } from "@/lib/pulse";
 import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
 import { judgeSlice } from "@/server/judge/judge";
 import {
-  SLICE_CORRECT_AFTER_MS,
   SLICE_EARLY_MS,
   SLICE_LATE_TAIL_MS,
   type Status,
 } from "@/server/judge/rules";
+
+const TONE_MS = 450;
 
 export function SliceClient({
   slice,
@@ -43,6 +45,8 @@ export function SliceClient({
   const [saveError, setSaveError] = useState("");
   const [finished, setFinished] = useState(false);
   const [judged, setJudged] = useState(false);
+  const [held, setHeld] = useState<number[]>([]);
+  const [listenIndexes, setListenIndexes] = useState<number[]>([]);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const beatZeroAudioRef = useRef<number | null>(null);
   const endAudioRef = useRef<number | null>(null);
@@ -51,6 +55,9 @@ export function SliceClient({
   const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
   const alive = useRef(true);
+  const listenTimers = useRef<number[]>([]);
+  const tempoRef = useRef(tempo);
+  tempoRef.current = tempo;
 
   async function context(): Promise<AudioContext> {
     audio.current ??= new AudioContext();
@@ -64,6 +71,7 @@ export function SliceClient({
 
   function play(note: number) {
     void hear(note);
+    setHeld((currentHeld) => holdNote(currentHeld, note));
     const ctx = audio.current;
     const beatZero = beatZeroAudioRef.current;
     if (!ctx || beatZero == null) return;
@@ -77,9 +85,13 @@ export function SliceClient({
       judgeSlice(
         slice.notes.map((item) => ({ midi: item.midi, startBeat: item.startBeat })),
         events.current,
-        tempo,
+        tempoRef.current,
       ),
     );
+  }
+
+  function release(note: number) {
+    setHeld((currentHeld) => releaseNote(currentHeld, note));
   }
 
   function beginRun() {
@@ -89,16 +101,42 @@ export function SliceClient({
     return abort.signal;
   }
 
+  function clearListen() {
+    for (const timer of listenTimers.current) window.clearTimeout(timer);
+    listenTimers.current = [];
+    if (alive.current) {
+      setListenIndexes([]);
+      setHeld([]);
+    }
+  }
+
+  function highlightListen(index: number, note: number) {
+    setListenIndexes((current) =>
+      current.includes(index) ? current : [...current, index],
+    );
+    setHeld((currentHeld) => holdNote(currentHeld, note));
+    const timer = window.setTimeout(() => {
+      if (!alive.current) return;
+      setListenIndexes((current) => current.filter((item) => item !== index));
+      setHeld((currentHeld) => releaseNote(currentHeld, note));
+    }, TONE_MS);
+    listenTimers.current.push(timer);
+  }
+
   async function listen() {
     if (runningRef.current) return;
     const signal = beginRun();
+    clearListen();
     try {
       const ctx = await context();
       signal.throwIfAborted();
       const beat = beatMs(clampTempo(tempo));
       await Promise.all(
-        slice.notes.map((note) =>
-          wait(note.startBeat * beat, signal).then(() => tone(ctx, note.midi)),
+        slice.notes.map((note, index) =>
+          wait(note.startBeat * beat, signal).then(() => {
+            tone(ctx, note.midi);
+            highlightListen(index, note.midi);
+          }),
         ),
       );
     } catch (error) {
@@ -223,6 +261,7 @@ export function SliceClient({
       runAbort.current?.abort();
       runningRef.current = false;
       clearPulse();
+      clearListen();
       void audio.current?.close();
     };
   }, []);
@@ -230,17 +269,42 @@ export function SliceClient({
   useEffect(() => {
     return midi.subscribe((note, on) => {
       if (on) play(note);
+      else release(note);
     });
-  }, [midi, tempo, slice]);
+  }, [midi, slice]);
 
   const clef =
     slice.hand === "lh" ? "bass" : slice.hand === "both" ? "grand" : "treble";
+  const staffNotes = slice.notes.map((note) => ({
+    midi: note.midi,
+    startBeat: note.startBeat,
+  }));
+  const staffStatuses = sliceStaffStatuses({
+    notes: staffNotes,
+    results,
+    events: events.current,
+    playheadBeat: playhead,
+    tempoBpm: clampTempo(tempo),
+    running,
+  });
+  const judgedKeys = sliceJudgedKeys({
+    notes: staffNotes,
+    events: events.current,
+    results,
+    tempoBpm: clampTempo(tempo),
+  });
 
   return (
     <main>
       <h1>{slice.title}</h1>
       {playhead != null ? <CountIn beat={playhead} /> : null}
-      <Staff notes={slice.notes} clef={clef} playheadBeat={playhead} />
+      <Staff
+        notes={slice.notes}
+        clef={clef}
+        currentIndexes={listenIndexes}
+        playheadBeat={playhead}
+        statuses={staffStatuses}
+      />
       <label>
         Tempo
         <input
@@ -271,21 +335,12 @@ export function SliceClient({
       <button type="button" onClick={() => void start()} disabled={running}>
         Start
       </button>
-      <Keyboard onNote={play} />
-      <p>
-        {results.map((status, i) => {
-          const startBeat = slice.notes[i]?.startBeat ?? 0;
-          if (
-            running &&
-            status === "late" &&
-            (playhead ?? -1) <
-            startBeat + SLICE_CORRECT_AFTER_MS / beatMs(clampTempo(tempo))
-          ) {
-            return null;
-          }
-          return <span key={i}> {statusWord(status)}</span>;
-        })}
-      </p>
+      <Keyboard
+        onNote={play}
+        onRelease={release}
+        held={held}
+        judged={judgedKeys}
+      />
       {judged ? <PhraseVerdict results={results} /> : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />
