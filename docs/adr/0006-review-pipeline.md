@@ -10,7 +10,7 @@ The repository is public and meant to show agent workflow. CodeRabbit OSS covers
 
 ## Decision
 
-CI is required. Before a pull request, the Cursor session runs Thermos: review plus code quality. On the pull request, keep the branch in draft while work moves, then comment `@coderabbitai review`. Josiel merges. The local 4B never reviews code.
+CI is required. Before a pull request, the Cursor session runs Thermos: review plus code quality. On the pull request, keep the branch in draft while work moves, then comment `@coderabbitai review` if CodeRabbit is installed. The agent merges when required checks pass. The local 4B never reviews code. See ADR 0007.
 
 ## Consequences
 
