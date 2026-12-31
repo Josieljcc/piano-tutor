@@ -21,8 +21,12 @@ export function tone(ctx: AudioContext, midi: number, duration = 0.45): void {
   osc.stop(now + duration + 0.02);
 }
 
-export function click(ctx: AudioContext, accent: boolean): void {
-  const now = ctx.currentTime;
+export function click(
+  ctx: AudioContext,
+  accent: boolean,
+  when = ctx.currentTime,
+): void {
+  const now = when;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.frequency.value = accent ? 880 : 620;
