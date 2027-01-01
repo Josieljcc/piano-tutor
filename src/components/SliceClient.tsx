@@ -7,19 +7,18 @@ import { Keyboard } from "./Keyboard";
 import { PhraseVerdict } from "./PhraseVerdict";
 import { Staff } from "./Staff";
 import { TutorPanel } from "./TutorPanel";
-import { useMidi } from "./MidiProvider";
-import { click, ensureAudio, tone } from "@/lib/audio";
-import { statusWord } from "@/lib/notes";
+import { useHeldKeys } from "./useHeldKeys";
+import { click, ensureAudio, TONE_MS, tone } from "@/lib/audio";
 import { beatFromElapsed, beatMs, countInNumber, midiAtMs } from "@/lib/pulse";
 import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
-import { judgeSlice } from "@/server/judge/judge";
 import {
-  SLICE_CORRECT_AFTER_MS,
-  SLICE_EARLY_MS,
-  SLICE_LATE_TAIL_MS,
-  type Status,
-} from "@/server/judge/rules";
+  judgeSliceMatch,
+  sliceJudgedKeys,
+  sliceStaffStatuses,
+  type SliceMatch,
+} from "@/server/judge/judge";
+import { SLICE_EARLY_MS, SLICE_LATE_TAIL_MS } from "@/server/judge/rules";
 
 export function SliceClient({
   slice,
@@ -32,17 +31,18 @@ export function SliceClient({
   fromBar?: number;
   toBar?: number;
 }) {
-  const midi = useMidi();
   const [tempo, setTempo] = useState(
     clampTempo(initialTempo ?? slice.tempoBpm),
   );
   const [audible, setAudible] = useState(true);
   const [running, setRunning] = useState(false);
   const [playhead, setPlayhead] = useState<number | null>(null);
-  const [results, setResults] = useState<Status[]>([]);
+  const [match, setMatch] = useState<SliceMatch | null>(null);
   const [saveError, setSaveError] = useState("");
   const [finished, setFinished] = useState(false);
   const [judged, setJudged] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [listenIndexes, setListenIndexes] = useState<number[]>([]);
   const events = useRef<{ midi: number; atMs: number }[]>([]);
   const beatZeroAudioRef = useRef<number | null>(null);
   const endAudioRef = useRef<number | null>(null);
@@ -51,6 +51,9 @@ export function SliceClient({
   const runAbort = useRef<AbortController | null>(null);
   const tickRef = useRef<number | null>(null);
   const alive = useRef(true);
+  const listenGen = useRef(0);
+  const tempoRef = useRef(tempo);
+  tempoRef.current = tempo;
 
   async function context(): Promise<AudioContext> {
     audio.current ??= new AudioContext();
@@ -62,7 +65,7 @@ export function SliceClient({
     tone(await context(), note);
   }
 
-  function play(note: number) {
+  function attack(note: number) {
     void hear(note);
     const ctx = audio.current;
     const beatZero = beatZeroAudioRef.current;
@@ -73,14 +76,15 @@ export function SliceClient({
     const atMs = midiAtMs(ctx.currentTime, beatZero);
     if (atMs < -SLICE_EARLY_MS) return;
     events.current = [...events.current, { midi: note, atMs }];
-    setResults(
-      judgeSlice(
-        slice.notes.map((item) => ({ midi: item.midi, startBeat: item.startBeat })),
-        events.current,
-        tempo,
-      ),
+    const next = judgeSliceMatch(
+      slice.notes,
+      events.current,
+      tempoRef.current,
     );
+    setMatch(next);
   }
+
+  const keys = useHeldKeys(attack);
 
   function beginRun() {
     runAbort.current?.abort();
@@ -89,19 +93,47 @@ export function SliceClient({
     return abort.signal;
   }
 
+  function clearListen() {
+    if (!alive.current) return;
+    setListenIndexes([]);
+    setListening(false);
+    keys.clearListen();
+  }
+
+  function highlightListen(index: number, note: number) {
+    setListenIndexes((current) =>
+      current.includes(index) ? current : [...current, index],
+    );
+    keys.listenHold(note, () => {
+      if (!alive.current) return;
+      setListenIndexes((current) => current.filter((item) => item !== index));
+    });
+  }
+
   async function listen() {
     if (runningRef.current) return;
     const signal = beginRun();
+    const gen = listenGen.current + 1;
+    listenGen.current = gen;
+    clearListen();
+    setListening(true);
     try {
       const ctx = await context();
       signal.throwIfAborted();
       const beat = beatMs(clampTempo(tempo));
       await Promise.all(
-        slice.notes.map((note) =>
-          wait(note.startBeat * beat, signal).then(() => tone(ctx, note.midi)),
+        slice.notes.map((note, index) =>
+          wait(note.startBeat * beat, signal).then(() => {
+            tone(ctx, note.midi);
+            highlightListen(index, note.midi);
+          }),
         ),
       );
+      await wait(TONE_MS, signal);
+      if (alive.current && listenGen.current === gen) setListening(false);
     } catch (error) {
+      if (listenGen.current !== gen) return;
+      clearListen();
       if (signal.aborted) return;
       throw error;
     }
@@ -111,7 +143,13 @@ export function SliceClient({
     const ctx = await context();
     signal.throwIfAborted();
     events.current = [];
-    setResults([]);
+    setMatch(
+      judgeSliceMatch(
+        slice.notes,
+        [],
+        clampTempo(tempo),
+      ),
+    );
     setSaveError("");
     const bpm = clampTempo(tempo);
     const beat = beatMs(bpm);
@@ -148,12 +186,12 @@ export function SliceClient({
       };
       tickRef.current = window.requestAnimationFrame(frame);
     });
-    const statuses = judgeSlice(
-      slice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
+    const next = judgeSliceMatch(
+      slice.notes,
       events.current,
       bpm,
     );
-    setResults(statuses);
+    setMatch(next);
     setJudged(true);
   }
 
@@ -180,10 +218,8 @@ export function SliceClient({
         if (alive.current) setSaveError("The attempt could not be saved.");
         return;
       }
-      const body = (await response.json()) as { results: Status[] };
       notifyCatalogChanged();
       if (!alive.current) return;
-      setResults(body.results);
       setFinished(true);
     } catch {
       if (alive.current) setSaveError("The attempt could not be saved.");
@@ -193,6 +229,9 @@ export function SliceClient({
   async function start() {
     if (runningRef.current) return;
     const signal = beginRun();
+    clearListen();
+    events.current = [];
+    setMatch(null);
     runningRef.current = true;
     setRunning(true);
     setFinished(false);
@@ -223,24 +262,38 @@ export function SliceClient({
       runAbort.current?.abort();
       runningRef.current = false;
       clearPulse();
+      clearListen();
       void audio.current?.close();
     };
   }, []);
 
-  useEffect(() => {
-    return midi.subscribe((note, on) => {
-      if (on) play(note);
-    });
-  }, [midi, tempo, slice]);
-
   const clef =
     slice.hand === "lh" ? "bass" : slice.hand === "both" ? "grand" : "treble";
+  const staffStatuses = listening
+    ? undefined
+    : match
+      ? sliceStaffStatuses(
+          slice.notes,
+          match,
+          playhead,
+          clampTempo(tempo),
+          running,
+        )
+      : [];
+  const judgedKeys = listening || !match ? [] : sliceJudgedKeys(match);
+  const results = match?.notes ?? [];
 
   return (
     <main>
       <h1>{slice.title}</h1>
       {playhead != null ? <CountIn beat={playhead} /> : null}
-      <Staff notes={slice.notes} clef={clef} playheadBeat={playhead} />
+      <Staff
+        notes={slice.notes}
+        clef={clef}
+        currentIndexes={listenIndexes}
+        playheadBeat={playhead}
+        statuses={staffStatuses}
+      />
       <label>
         Tempo
         <input
@@ -271,21 +324,12 @@ export function SliceClient({
       <button type="button" onClick={() => void start()} disabled={running}>
         Start
       </button>
-      <Keyboard onNote={play} />
-      <p>
-        {results.map((status, i) => {
-          const startBeat = slice.notes[i]?.startBeat ?? 0;
-          if (
-            running &&
-            status === "late" &&
-            (playhead ?? -1) <
-            startBeat + SLICE_CORRECT_AFTER_MS / beatMs(clampTempo(tempo))
-          ) {
-            return null;
-          }
-          return <span key={i}> {statusWord(status)}</span>;
-        })}
-      </p>
+      <Keyboard
+        onNote={keys.mouseDown}
+        onRelease={keys.mouseUp}
+        held={keys.held}
+        judged={judgedKeys}
+      />
       {judged ? <PhraseVerdict results={results} /> : null}
       {saveError ? <p className="error">{saveError}</p> : null}
       <TutorPanel active={finished && !saveError} />

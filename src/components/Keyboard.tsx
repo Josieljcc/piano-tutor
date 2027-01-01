@@ -1,14 +1,23 @@
+import { useRef } from "react";
+import { keyClass } from "@/lib/feedback";
 import { isBlack, keyFace, noteName } from "@/lib/notes";
+import type { Status } from "@/server/judge/rules";
 
 const LOW = 48;
 const HIGH = 72;
 
 export function Keyboard({
   onNote,
+  onRelease,
   lit,
+  held = [],
+  judged = [],
 }: {
   onNote: (midi: number) => void;
+  onRelease?: (midi: number) => void;
   lit?: number | null;
+  held?: number[];
+  judged?: { midi: number; status: Status }[];
 }) {
   const whites: number[] = [];
   for (let midi = LOW; midi <= HIGH; midi += 1) {
@@ -17,32 +26,90 @@ export function Keyboard({
   return (
     <div className="keyboard" role="group" aria-label="On-screen keyboard">
       {whites.map((midi, index) => (
-        <button
+        <Key
           key={midi}
-          type="button"
-          className={`key white${lit === midi ? " lit" : ""}`}
-          style={{ left: `${index * 36}px` }}
-          aria-label={noteName(midi)}
-          onClick={() => onNote(midi)}
-        >
-          {keyFace(midi)}
-        </button>
+          midi={midi}
+          face={keyFace(midi)}
+          className="white"
+          left={index * 36}
+          held={held}
+          lit={lit}
+          judged={judged}
+          onNote={onNote}
+          onRelease={onRelease}
+        />
       ))}
       {Array.from({ length: HIGH - LOW + 1 }, (_, i) => LOW + i)
         .filter(isBlack)
         .map((midi) => {
           const left = whites.filter((white) => white < midi).length;
           return (
-            <button
+            <Key
               key={midi}
-              type="button"
-              className={`key black${lit === midi ? " lit" : ""}`}
-              style={{ left: `${left * 36 - 10}px` }}
-              aria-label={noteName(midi)}
-              onClick={() => onNote(midi)}
+              midi={midi}
+              className="black"
+              left={left * 36 - 10}
+              held={held}
+              lit={lit}
+              judged={judged}
+              onNote={onNote}
+              onRelease={onRelease}
             />
           );
         })}
     </div>
+  );
+}
+
+function Key({
+  midi,
+  face,
+  className,
+  left,
+  held,
+  lit,
+  judged,
+  onNote,
+  onRelease,
+}: {
+  midi: number;
+  face?: string;
+  className: "white" | "black";
+  left: number;
+  held: number[];
+  lit?: number | null;
+  judged: { midi: number; status: Status }[];
+  onNote: (midi: number) => void;
+  onRelease?: (midi: number) => void;
+}) {
+  const status = judged.find((item) => item.midi === midi)?.status ?? null;
+  const pressed = useRef(false);
+  function release() {
+    if (!pressed.current) return;
+    pressed.current = false;
+    onRelease?.(midi);
+  }
+  return (
+    <button
+      type="button"
+      className={`${keyClass({ midi, held, lit, judged: status })} ${className}`}
+      style={{ left: `${left}px` }}
+      aria-label={noteName(midi)}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        pressed.current = true;
+        onNote(midi);
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onClick={(event) => {
+        if (event.detail !== 0) return;
+        onNote(midi);
+        onRelease?.(midi);
+      }}
+    >
+      {face}
+    </button>
   );
 }

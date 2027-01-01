@@ -79,6 +79,10 @@ header {
   z-index: 1;
 }
 .key.lit { outline: 3px solid var(--accent); }
+.key.held { transform: translateY(2px); filter: brightness(0.92); }
+.key.correct { outline: 3px solid var(--accent); }
+.key.late { outline: 3px solid #d3b07d; }
+.key.wrong { outline: 3px solid var(--danger); }
 .header-actions, .midi-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 button, select {
   background: var(--button);
