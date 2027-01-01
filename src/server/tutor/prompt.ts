@@ -1,15 +1,12 @@
-import { noteName } from "../../lib/notes";
-import type { Status } from "../judge/rules";
 import type { ProposedTask } from "./schema";
+import type { JudgedNote } from "./judged";
 
 export type TutorBriefAttempt = {
   kind: "lesson" | "slice";
   title: string;
-  results: Status[];
+  notes: JudgedNote[];
   score: number;
   passed: boolean;
-  expected: number[];
-  startBeats?: number[];
   fromBar?: number;
   toBar?: number;
   tempoBpm?: number;
@@ -48,24 +45,12 @@ export function tutorFactBrief(input: {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }
   const attempt = input.attempt;
-  const order = attempt.expected
-    .map((_, index) => index)
-    .sort((left, right) => {
-      const leftBeat = attempt.startBeats?.[left] ?? left;
-      const rightBeat = attempt.startBeats?.[right] ?? right;
-      if (leftBeat !== rightBeat) return leftBeat - rightBeat;
-      return left - right;
-    });
-  const notes = order.map((index, place) => {
-    const status = attempt.results[index];
-    return `${place + 1}. ${noteName(attempt.expected[index] ?? 0)}: ${status}`;
+  const notes = attempt.notes.map((note, index) => {
+    return `${index + 1}. ${note.name}: ${note.status}`;
   });
-  const missed = order
-    .flatMap((index) => {
-      const status = attempt.results[index];
-      if (status == null || status === "correct") return [];
-      return [`${noteName(attempt.expected[index] ?? 0)} ${status}`];
-    })
+  const missed = attempt.notes
+    .filter((note) => note.status !== "correct")
+    .map((note) => `${note.name} ${note.status}`)
     .join("; ");
   const tasks =
     input.tasks.length === 0

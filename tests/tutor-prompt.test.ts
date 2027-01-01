@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { judgedNotes } from "../src/server/tutor/judged";
 import { tutorFactBrief, tutorSpeakNow, tutorSystemPrompt } from "../src/server/tutor/prompt";
 
 describe("tutor prompt", () => {
@@ -7,10 +8,14 @@ describe("tutor prompt", () => {
       attempt: {
         kind: "lesson",
         title: "Middle C",
-        results: ["correct", "wrong", "wrong", "correct"],
+        notes: [
+          { midi: 60, name: "Middle C", startBeat: 0, status: "correct" },
+          { midi: 60, name: "Middle C", startBeat: 1, status: "wrong" },
+          { midi: 60, name: "Middle C", startBeat: 2, status: "wrong" },
+          { midi: 60, name: "Middle C", startBeat: 3, status: "correct" },
+        ],
         score: 0.5,
         passed: false,
-        expected: [60, 60, 60, 60],
       },
       nextOpen: "Hands together · phrase 1",
       tasks: [{ kind: "pitch_drill", midi: 60 }],
@@ -31,10 +36,14 @@ describe("tutor prompt", () => {
       attempt: {
         kind: "slice",
         title: "Right hand · phrase 1",
-        results: ["wrong", "late", "correct", "correct"],
+        notes: [
+          { midi: 67, name: "G4", startBeat: 0, status: "wrong" },
+          { midi: 65, name: "F4", startBeat: 1, status: "late" },
+          { midi: 64, name: "E4", startBeat: 2, status: "correct" },
+          { midi: 62, name: "D4", startBeat: 3, status: "correct" },
+        ],
         score: 0.5,
         passed: false,
-        expected: [67, 65, 64, 62],
         fromBar: 2,
         toBar: 2,
         tempoBpm: 52,
@@ -56,27 +65,40 @@ describe("tutor prompt", () => {
   });
 
   it("lists hands-together notes in play order", () => {
-    const brief = tutorFactBrief({
-      attempt: {
-        kind: "slice",
-        title: "Hands together · phrase 1",
-        results: ["correct", "correct", "late"],
-        score: 2 / 3,
-        passed: false,
-        expected: [64, 64, 48],
-        startBeats: [0, 1, 0],
-        fromBar: 1,
-        toBar: 2,
-        tempoBpm: 52,
-      },
-      nextOpen: "Hands together · phrase 1",
-      tasks: [],
+    const notes = judgedNotes({
+      id: "ode-ht-1",
+      kind: "slice",
+      results: [
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "correct",
+        "late",
+        "correct",
+      ],
+      score: 0.9,
+      passed: true,
+      expected: [64, 64, 65, 67, 67, 65, 64, 62, 48, 55],
+      tempoBpm: 52,
     });
 
-    expect(brief).toContain("1. E4: correct");
-    expect(brief).toContain("2. C3: late");
-    expect(brief).toContain("3. E4: correct");
-    expect(brief).toContain("Missed: C3 late");
+    expect(notes?.map((note) => note.name)).toEqual([
+      "E4",
+      "C3",
+      "E4",
+      "F4",
+      "G4",
+      "G4",
+      "G3",
+      "F4",
+      "E4",
+      "D4",
+    ]);
+    expect(notes?.[1]).toMatchObject({ name: "C3", status: "late" });
   });
 
   it("tells the model the player already saw the marks and forbids fingering", () => {

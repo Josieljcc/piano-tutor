@@ -1,11 +1,8 @@
-import { lessonById, rangedSlice, sliceBarCount, sliceById } from "../content";
-import type { LastAttempt } from "../store";
-import { nextOpenTitle } from "../unlock";
 import { mockTutorReply } from "./mock";
-import { tutorFactBrief, type TutorBriefAttempt } from "./prompt";
+import { currentTutorBrief } from "./brief";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
-import { getLastAttempt, getProgress, listAllowedTasks } from "./tools";
+import { getLastAttempt, listAllowedTasks } from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -41,58 +38,18 @@ async function pickModel(): Promise<string | null> {
   );
 }
 
-export function currentTutorBrief(): string {
-  const attempt = getLastAttempt();
-  const progress = getProgress();
-  return tutorFactBrief({
-    attempt: attempt ? briefAttempt(attempt) : null,
-    nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-    tasks: listAllowedTasks(),
-  });
-}
-
-function briefAttempt(attempt: LastAttempt): TutorBriefAttempt {
-  const slice = attempt.kind === "slice" ? sliceById(attempt.id) : undefined;
-  const ranged = slice
-    ? rangedSlice(slice, attempt.fromBar, attempt.toBar)
-    : null;
-  const bars = slice ? sliceBarCount(slice) : undefined;
-  return {
-    kind: attempt.kind,
-    title: attemptTitle(attempt),
-    results: attempt.results,
-    score: attempt.score,
-    passed: attempt.passed,
-    expected: attempt.expected,
-    startBeats: ranged?.notes.map((note) => note.startBeat),
-    fromBar: attempt.kind === "slice" ? (attempt.fromBar ?? 1) : attempt.fromBar,
-    toBar:
-      attempt.kind === "slice"
-        ? (attempt.toBar ?? attempt.fromBar ?? bars)
-        : attempt.toBar,
-    tempoBpm: attempt.tempoBpm,
-  };
-}
-
-function attemptTitle(attempt: LastAttempt): string {
-  if (attempt.kind === "lesson") {
-    return lessonById(attempt.id)?.title ?? attempt.id;
-  }
-  return sliceById(attempt.id)?.title ?? attempt.id;
-}
-
 async function liveTutor(model: string): Promise<TutorReply> {
+  const attempt = getLastAttempt();
   const tasks = listAllowedTasks();
   const parsed = await runTutorLoop(
     (messages) => complete(model, messages),
     currentTutorBrief(),
   );
-  const last = getLastAttempt();
   return {
     available: true,
     speech: parsed.speech,
     task: parsed.task ?? tasks[0] ?? null,
-    attemptId: last?.id ?? null,
+    attemptId: attempt?.id ?? null,
   };
 }
 
