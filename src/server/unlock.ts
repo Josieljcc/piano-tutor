@@ -34,3 +34,13 @@ export function catalogProgress(
     })),
   };
 }
+
+export function nextOpenTitle(
+  lessons: { title: string; open: boolean; passed: boolean }[],
+  slices: { title: string; open: boolean; passed: boolean }[],
+): string | null {
+  const lesson = lessons.find((item) => item.open && !item.passed);
+  if (lesson) return lesson.title;
+  const slice = slices.find((item) => item.open && !item.passed);
+  return slice?.title ?? null;
+}

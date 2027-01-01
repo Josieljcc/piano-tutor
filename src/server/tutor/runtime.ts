@@ -1,4 +1,5 @@
 import { mockTutorReply } from "./mock";
+import { currentTutorBrief } from "./prompt";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
 import { runTutorTool } from "./tools";
@@ -38,7 +39,10 @@ async function pickModel(): Promise<string | null> {
 }
 
 async function liveTutor(model: string): Promise<TutorReply> {
-  const parsed = await runTutorLoop((messages) => complete(model, messages));
+  const parsed = await runTutorLoop(
+    (messages) => complete(model, messages),
+    currentTutorBrief(),
+  );
   const last = runTutorTool("get_last_attempt", {}) as { id?: string } | null;
   return {
     available: true,

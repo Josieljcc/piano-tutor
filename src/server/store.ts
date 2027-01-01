@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { LESSONS, SLICES } from "./content";
+import type { Status } from "./judge/rules";
 
 export type ProgressRow = {
   id: string;
@@ -13,7 +14,7 @@ export type ProgressRow = {
 export type LastAttempt = {
   id: string;
   kind: "lesson" | "slice";
-  results: string[];
+  results: Status[];
   score: number;
   passed: boolean;
   expected: number[];

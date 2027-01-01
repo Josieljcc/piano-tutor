@@ -1,17 +1,20 @@
 import { lessonById, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
 import type { LastAttempt } from "../store";
+import type { Status } from "../judge/rules";
+import { nextOpenTitle } from "../unlock";
 import type { ProposedTask } from "./schema";
-import { getLastAttempt, getProgress, listAllowedTasks } from "./tools";
+import {
+  getLastAttempt,
+  getProgress,
+  getWeakSpots,
+  listAllowedTasks,
+} from "./tools";
 
-export type TutorBriefAttempt = {
-  id: string;
-  kind: "lesson" | "slice";
-  title: string;
-  results: string[];
-  score: number;
-  passed: boolean;
-  expected: number[];
+export type TutorWeakSpot = {
+  midi: number;
+  name: string;
+  status: Status;
 };
 
 export function tutorSystemPrompt(): string {
@@ -21,7 +24,7 @@ export function tutorSystemPrompt(): string {
     "The player already saw Correct, Wrong, and Late on the screen. Do not repeat the raw mark list.",
     "Do not invent theory, fingering, or notes that are not in the facts.",
     "Use only the facts and the tool results.",
-    "If allowed tasks are listed, call propose_task with one of those tasks first.",
+    "If allowed tasks are listed, call propose_task with one of those tasks. Speech may come with or without extra tool calls.",
     "Then speak two short sentences to the player.",
     "Name the missed notes with scientific pitch and whether each was wrong or late.",
     "Ask one useful question about playing those notes, or tell the player to open the proposed task.",
@@ -33,69 +36,73 @@ export function tutorSpeakNow(): string {
   return [
     "Speak now in two short sentences to the player.",
     "Name the missed notes from the facts.",
-    "If allowed tasks are listed, call propose_task with one of those tasks.",
+    "If allowed tasks are listed, call propose_task with one of those tasks if you have not already.",
     "Do not ask about fingering. Do not ask which notes were wrong.",
   ].join(" ");
 }
 
 export function tutorFactBrief(input: {
-  attempt: TutorBriefAttempt | null;
+  attempt: LastAttempt | null;
+  title: string | null;
+  weak: TutorWeakSpot[];
   nextOpen: string | null;
   tasks: ProposedTask[];
 }): string {
-  if (!input.attempt) {
+  if (!input.attempt || !input.title) {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }
-  const notes = input.attempt.expected.map((midi, index) => {
-    const status = input.attempt?.results[index] ?? "late";
+  const attempt = input.attempt;
+  const notes = attempt.expected.map((midi, index) => {
+    const status = attempt.results[index];
     return `${index + 1}. ${noteName(midi)}: ${status}`;
   });
-  const missed = input.attempt.expected
-    .map((midi, index) => ({
-      name: noteName(midi),
-      status: input.attempt?.results[index] ?? "late",
-    }))
-    .filter((item) => item.status !== "correct")
-    .map((item) => `${item.name} ${item.status}`);
+  const missed =
+    input.weak.length === 0
+      ? "none"
+      : input.weak.map((item) => `${item.name} ${item.status}`).join("; ");
   const tasks =
     input.tasks.length === 0
       ? "none"
       : input.tasks.map((task) => JSON.stringify(task)).join("\n");
-  return [
-    `${input.attempt.title} ${input.attempt.kind}`,
-    `Passed: ${input.attempt.passed ? "yes" : "no"}`,
-    `Score: ${Math.round(input.attempt.score * 100)} percent on time`,
+  const lines = [
+    `${input.title} ${attempt.kind}`,
+    `Passed: ${attempt.passed ? "yes" : "no"}`,
+    `Score: ${Math.round(attempt.score * 100)} percent on time`,
+  ];
+  if (attempt.fromBar != null && attempt.toBar != null) {
+    lines.push(`Bars: ${attempt.fromBar}-${attempt.toBar}`);
+  }
+  if (attempt.tempoBpm != null) {
+    lines.push(`Tempo: ${attempt.tempoBpm} BPM`);
+  }
+  lines.push(
     "Notes:",
     ...notes,
-    `Missed: ${missed.length === 0 ? "none" : missed.join("; ")}`,
+    `Missed: ${missed}`,
     `Next open work: ${input.nextOpen ?? "none"}`,
     `Allowed tasks: ${tasks}`,
     "Copy one allowed task object into propose_task, including every field.",
-  ].join("\n");
+  );
+  return lines.join("\n");
 }
 
 export function currentTutorBrief(): string {
   const attempt = getLastAttempt();
+  const progress = getProgress();
   return tutorFactBrief({
-    attempt: attempt ? withTitle(attempt) : null,
-    nextOpen: nextOpenTitle(),
+    attempt,
+    title: attempt ? attemptTitle(attempt) : null,
+    weak: getWeakSpots().flatMap((item) =>
+      item.midi == null
+        ? []
+        : [{ midi: item.midi, name: item.name, status: item.status }],
+    ),
+    nextOpen: nextOpenTitle(progress.lessons, progress.slices),
     tasks: listAllowedTasks(),
   });
 }
 
-function withTitle(attempt: LastAttempt): TutorBriefAttempt {
-  const title =
-    attempt.kind === "lesson"
-      ? (lessonById(attempt.id)?.title ?? attempt.id)
-      : (sliceById(attempt.id)?.title ?? attempt.id);
-  return { ...attempt, title };
+function attemptTitle(attempt: LastAttempt): string | null {
+  if (attempt.kind === "lesson") return lessonById(attempt.id)?.title ?? null;
+  return sliceById(attempt.id)?.title ?? null;
 }
-
-function nextOpenTitle(): string | null {
-  const progress = getProgress();
-  const lesson = progress.lessons.find((item) => item.open && !item.passed);
-  if (lesson) return lesson.title;
-  const slice = progress.slices.find((item) => item.open && !item.passed);
-  return slice?.title ?? null;
-}
-

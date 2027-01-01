@@ -7,12 +7,16 @@ describe("tutor prompt", () => {
       attempt: {
         id: "middle-c",
         kind: "lesson",
-        title: "Middle C",
         results: ["correct", "wrong", "wrong", "correct"],
         score: 0.5,
         passed: false,
         expected: [60, 60, 60, 60],
       },
+      title: "Middle C",
+      weak: [
+        { midi: 60, name: "Middle C", status: "wrong" },
+        { midi: 60, name: "Middle C", status: "wrong" },
+      ],
       nextOpen: "Hands together · phrase 1",
       tasks: [{ kind: "pitch_drill", midi: 60 }],
     });
@@ -25,6 +29,40 @@ describe("tutor prompt", () => {
     expect(brief).toContain("Hands together · phrase 1");
     expect(brief).toContain('{"kind":"pitch_drill","midi":60}');
     expect(brief).not.toContain("finger");
+  });
+
+  it("names the judged bar range and tempo for a slice loop", () => {
+    const brief = tutorFactBrief({
+      attempt: {
+        id: "ode-rh-1",
+        kind: "slice",
+        results: ["wrong", "late", "correct", "correct"],
+        score: 0.5,
+        passed: false,
+        expected: [67, 65, 64, 62],
+        fromBar: 2,
+        toBar: 2,
+        tempoBpm: 52,
+      },
+      title: "Right hand · phrase 1",
+      weak: [
+        { midi: 67, name: "G4", status: "wrong" },
+        { midi: 65, name: "F4", status: "late" },
+      ],
+      nextOpen: "Hands together · phrase 1",
+      tasks: [
+        {
+          kind: "bar_loop",
+          sliceId: "ode-rh-1",
+          fromBar: 2,
+          toBar: 2,
+        },
+      ],
+    });
+
+    expect(brief).toContain("Bars: 2-2");
+    expect(brief).toContain("Tempo: 52 BPM");
+    expect(brief).toContain("Missed: G4 wrong; F4 late");
   });
 
   it("tells the model the player already saw the marks and forbids fingering", () => {

@@ -1,4 +1,4 @@
-import { currentTutorBrief, tutorSpeakNow, tutorSystemPrompt } from "./prompt";
+import { tutorSpeakNow, tutorSystemPrompt } from "./prompt";
 import type { ProposedTask } from "./schema";
 import { runTutorTool, TUTOR_TOOLS } from "./tools";
 
@@ -65,6 +65,7 @@ const MAX_TURNS = 6;
 
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
+  brief: string,
 ): Promise<{ speech: string; task: ProposedTask | null }> {
   const messages: LoopMessage[] = [
     {
@@ -73,7 +74,7 @@ export async function runTutorLoop(
     },
     {
       role: "user",
-      content: `The phrase is finished. Facts from the judge:\n${currentTutorBrief()}\nCall propose_task if a task is allowed, then speak to the player.`,
+      content: `The phrase is finished. Facts from the judge:\n${brief}\nPropose a task if one is allowed, then speak to the player.`,
     },
   ];
   let proposed: ProposedTask | null = null;

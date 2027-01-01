@@ -2,16 +2,24 @@ import { describe, expect, it } from "vitest";
 import { TUTOR_TOOL_DEFS, runTutorLoop } from "../src/server/tutor/loop";
 import { TUTOR_TOOLS } from "../src/server/tutor/tools";
 
+const BRIEF = [
+  "Middle C lesson",
+  "Passed: no",
+  "Score: 50 percent on time",
+  "Allowed tasks: {\"kind\":\"pitch_drill\",\"midi\":60}",
+].join("\n");
+
 describe("tutor tool loop", () => {
-  it("sends the judge facts in the first tutor prompt", async () => {
+  it("sends the injected judge facts in the first tutor prompt", async () => {
     let firstUser = "";
     await runTutorLoop(async (messages) => {
       const user = messages.find((message) => message.role === "user");
       if (user && "content" in user) firstUser = user.content;
       return { content: "Play the missed notes again. Ready?" };
-    });
+    }, BRIEF);
     expect(firstUser).toContain("Facts from the judge:");
     expect(firstUser).toContain("Allowed tasks:");
+    expect(firstUser).toContain("Middle C lesson");
   });
 
   it("exposes only the closed tutor tools", () => {
@@ -48,7 +56,10 @@ describe("tutor tool loop", () => {
       },
     ];
     let index = 0;
-    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    const reply = await runTutorLoop(
+      async () => turns[index++] ?? { content: "" },
+      BRIEF,
+    );
     expect(reply.speech).toContain("?");
     expect(reply.task).toEqual({ kind: "pitch_drill", midi: 60 });
   });
@@ -69,7 +80,10 @@ describe("tutor tool loop", () => {
       },
     ];
     let index = 0;
-    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    const reply = await runTutorLoop(
+      async () => turns[index++] ?? { content: "" },
+      BRIEF,
+    );
     expect(reply.speech).toContain("Ready?");
     expect(reply.task).toBeNull();
   });
@@ -77,7 +91,7 @@ describe("tutor tool loop", () => {
   it("keeps speech that uses the judge facts without a tool call", async () => {
     const reply = await runTutorLoop(async () => ({
       content: "Two Middle C notes were wrong. Try the Middle C drill.",
-    }));
+    }), BRIEF);
     expect(reply.speech).toBe(
       "Two Middle C notes were wrong. Try the Middle C drill.",
     );
@@ -97,7 +111,10 @@ describe("tutor tool loop", () => {
       { content: "Every note was correct. What felt easiest?" },
     ];
     let index = 0;
-    const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
+    const reply = await runTutorLoop(
+      async () => turns[index++] ?? { content: "" },
+      BRIEF,
+    );
     expect(reply.speech).toBe("Every note was correct. What felt easiest?");
   });
 
@@ -121,7 +138,7 @@ describe("tutor tool loop", () => {
         seen.push(last.content);
       }
       return turns[index++] ?? { content: "" };
-    });
+    }, BRIEF);
     expect(seen.some((text) => text.includes("Unknown tool."))).toBe(true);
   });
 });
