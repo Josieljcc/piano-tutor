@@ -1,6 +1,6 @@
 import { tutorSpeakNow, tutorSystemPrompt, tutorUserPrompt } from "./prompt";
 import type { ProposedTask } from "./schema";
-import { runTutorTool, TUTOR_TOOLS } from "./tools";
+import { TUTOR_TOOLS } from "./tools";
 
 export type TutorToolDef = {
   type: "function";
@@ -66,7 +66,7 @@ const MAX_TURNS = 6;
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
   brief: string,
-  runTool: (name: string, args: unknown) => unknown = runTutorTool,
+  runTool: (name: string, args: unknown) => unknown,
 ): Promise<{ speech: string; task: ProposedTask | null }> {
   const messages: LoopMessage[] = [
     {
