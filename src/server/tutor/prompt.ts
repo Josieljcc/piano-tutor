@@ -9,6 +9,7 @@ export type TutorBriefAttempt = {
   score: number;
   passed: boolean;
   expected: number[];
+  startBeats?: number[];
   fromBar?: number;
   toBar?: number;
   tempoBpm?: number;
@@ -47,15 +48,23 @@ export function tutorFactBrief(input: {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }
   const attempt = input.attempt;
-  const notes = attempt.expected.map((midi, index) => {
+  const order = attempt.expected
+    .map((_, index) => index)
+    .sort((left, right) => {
+      const leftBeat = attempt.startBeats?.[left] ?? left;
+      const rightBeat = attempt.startBeats?.[right] ?? right;
+      if (leftBeat !== rightBeat) return leftBeat - rightBeat;
+      return left - right;
+    });
+  const notes = order.map((index, place) => {
     const status = attempt.results[index];
-    return `${index + 1}. ${noteName(midi)}: ${status}`;
+    return `${place + 1}. ${noteName(attempt.expected[index] ?? 0)}: ${status}`;
   });
-  const missed = attempt.expected
-    .flatMap((midi, index) => {
+  const missed = order
+    .flatMap((index) => {
       const status = attempt.results[index];
       if (status == null || status === "correct") return [];
-      return [`${noteName(midi)} ${status}`];
+      return [`${noteName(attempt.expected[index] ?? 0)} ${status}`];
     })
     .join("; ");
   const tasks =

@@ -55,6 +55,30 @@ describe("tutor prompt", () => {
     expect(brief).toContain("Missed: G4 wrong; F4 late");
   });
 
+  it("lists hands-together notes in play order", () => {
+    const brief = tutorFactBrief({
+      attempt: {
+        kind: "slice",
+        title: "Hands together · phrase 1",
+        results: ["correct", "correct", "late"],
+        score: 2 / 3,
+        passed: false,
+        expected: [64, 64, 48],
+        startBeats: [0, 1, 0],
+        fromBar: 1,
+        toBar: 2,
+        tempoBpm: 52,
+      },
+      nextOpen: "Hands together · phrase 1",
+      tasks: [],
+    });
+
+    expect(brief).toContain("1. E4: correct");
+    expect(brief).toContain("2. C3: late");
+    expect(brief).toContain("3. E4: correct");
+    expect(brief).toContain("Missed: C3 late");
+  });
+
   it("tells the model the player already saw the marks and forbids fingering", () => {
     expect(tutorSystemPrompt()).toContain("already saw");
     expect(tutorSystemPrompt()).toContain("fingering");

@@ -1,4 +1,4 @@
-import { lessonById, sliceBarCount, sliceById } from "../content";
+import { lessonById, rangedSlice, sliceBarCount, sliceById } from "../content";
 import type { LastAttempt } from "../store";
 import { nextOpenTitle } from "../unlock";
 import { mockTutorReply } from "./mock";
@@ -53,6 +53,9 @@ export function currentTutorBrief(): string {
 
 function briefAttempt(attempt: LastAttempt): TutorBriefAttempt {
   const slice = attempt.kind === "slice" ? sliceById(attempt.id) : undefined;
+  const ranged = slice
+    ? rangedSlice(slice, attempt.fromBar, attempt.toBar)
+    : null;
   const bars = slice ? sliceBarCount(slice) : undefined;
   return {
     kind: attempt.kind,
@@ -61,6 +64,7 @@ function briefAttempt(attempt: LastAttempt): TutorBriefAttempt {
     score: attempt.score,
     passed: attempt.passed,
     expected: attempt.expected,
+    startBeats: ranged?.notes.map((note) => note.startBeat),
     fromBar: attempt.kind === "slice" ? (attempt.fromBar ?? 1) : attempt.fromBar,
     toBar:
       attempt.kind === "slice"
@@ -82,13 +86,12 @@ async function liveTutor(model: string): Promise<TutorReply> {
   const parsed = await runTutorLoop(
     (messages) => complete(model, messages),
     currentTutorBrief(),
-    tasks[0] ?? null,
   );
   const last = getLastAttempt();
   return {
     available: true,
     speech: parsed.speech,
-    task: parsed.task,
+    task: parsed.task ?? tasks[0] ?? null,
     attemptId: last?.id ?? null,
   };
 }

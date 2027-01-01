@@ -66,7 +66,6 @@ const MAX_TURNS = 6;
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
   brief: string,
-  fallbackTask: ProposedTask | null = null,
 ): Promise<{ speech: string; task: ProposedTask | null }> {
   const messages: LoopMessage[] = [
     {
@@ -107,11 +106,11 @@ export async function runTutorLoop(
       messages.push({ role: "user", content: tutorSpeakNow() });
       continue;
     }
-    return { speech, task: proposed ?? fallbackTask };
+    return { speech, task: proposed };
   }
   return {
     speech: "Play the phrase again when you are ready.",
-    task: proposed ?? fallbackTask,
+    task: proposed,
   };
 }
 

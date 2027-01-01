@@ -97,16 +97,6 @@ describe("tutor tool loop", () => {
     );
   });
 
-  it("keeps the first allowed task when speech arrives without propose_task", async () => {
-    const reply = await runTutorLoop(
-      async () => ({
-        content: "Two Middle C notes were wrong. Try the Middle C drill.",
-      }),
-      BRIEF,
-      { kind: "pitch_drill", midi: 60 },
-    );
-    expect(reply.task).toEqual({ kind: "pitch_drill", midi: 60 });
-  });
 
   it("asks the model to speak after an empty truncated turn", async () => {
     const turns = [
