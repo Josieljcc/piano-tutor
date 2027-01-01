@@ -21,7 +21,19 @@ export const TUTOR_TOOLS = [
 ] as const;
 
 export function getLastAttempt() {
-  return readLastAttempt();
+  const attempt = readLastAttempt();
+  if (!attempt) return null;
+  const notes = judgedNotes(attempt);
+  return {
+    id: attempt.id,
+    kind: attempt.kind,
+    score: attempt.score,
+    passed: attempt.passed,
+    fromBar: attempt.fromBar,
+    toBar: attempt.toBar,
+    tempoBpm: attempt.tempoBpm,
+    notes: notes ?? [],
+  };
 }
 
 export function getWeakSpots(): WeakSpot[] {

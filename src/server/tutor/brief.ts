@@ -3,16 +3,45 @@ import type { LastAttempt } from "../store";
 import { nextOpenTitle } from "../unlock";
 import { judgedNotes } from "./judged";
 import { tutorFactBrief, type TutorBriefAttempt } from "./prompt";
-import { getLastAttempt, getProgress, listAllowedTasks } from "./tools";
+import type { ProposedTask } from "./schema";
+import { getProgress, listAllowedTasks } from "./tools";
+import { readLastAttempt } from "../store";
+
+export function currentTutorContext(): {
+  brief: string;
+  attemptId: string | null;
+  fallbackTask: ProposedTask | null;
+} {
+  const attempt = readLastAttempt();
+  const progress = getProgress();
+  const tasks = listAllowedTasks();
+  if (!attempt) {
+    return {
+      brief: tutorFactBrief({
+        attempt: null,
+        nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+        tasks,
+      }),
+      attemptId: null,
+      fallbackTask: tasks[0] ?? null,
+    };
+  }
+  const mapped = briefAttempt(attempt);
+  return {
+    brief: mapped
+      ? tutorFactBrief({
+          attempt: mapped,
+          nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+          tasks,
+        })
+      : "The last judged attempt could not be read. Ask the player to play the phrase again.",
+    attemptId: attempt.id,
+    fallbackTask: tasks[0] ?? null,
+  };
+}
 
 export function currentTutorBrief(): string {
-  const attempt = getLastAttempt();
-  const progress = getProgress();
-  return tutorFactBrief({
-    attempt: attempt ? briefAttempt(attempt) : null,
-    nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-    tasks: listAllowedTasks(),
-  });
+  return currentTutorContext().brief;
 }
 
 function briefAttempt(attempt: LastAttempt): TutorBriefAttempt | null {

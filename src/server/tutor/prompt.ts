@@ -56,6 +56,8 @@ export function tutorFactBrief(input: {
     input.tasks.length === 0
       ? "none"
       : input.tasks.map((task) => JSON.stringify(task)).join("\n");
+  const taskBlock =
+    input.tasks.length === 0 ? "Allowed tasks: none" : `Allowed tasks:\n${tasks}`;
   const lines = [
     `${attempt.title} ${attempt.kind}`,
     `Passed: ${attempt.passed ? "yes" : "no"}`,
@@ -72,7 +74,7 @@ export function tutorFactBrief(input: {
     ...notes,
     `Missed: ${missed.length === 0 ? "none" : missed}`,
     `Next open work: ${input.nextOpen ?? "none"}`,
-    `Allowed tasks: ${tasks}`,
+    taskBlock,
     "Copy one allowed task object into propose_task, including every field.",
   );
   return lines.join("\n");

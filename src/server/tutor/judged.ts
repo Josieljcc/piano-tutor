@@ -14,6 +14,7 @@ export function judgedNotes(attempt: LastAttempt): JudgedNote[] | null {
   if (attempt.expected.length !== attempt.results.length) return null;
   const starts = startBeats(attempt);
   if (!starts || starts.length !== attempt.expected.length) return null;
+  if (!aligned(attempt, starts)) return null;
   return attempt.expected
     .map((midi, index) => ({
       midi,
@@ -34,6 +35,21 @@ export function judgedNotes(attempt: LastAttempt): JudgedNote[] | null {
       startBeat,
       status,
     }));
+}
+
+function aligned(
+  attempt: LastAttempt,
+  starts: number[],
+): boolean {
+  if (starts.length !== attempt.expected.length) return false;
+  if (attempt.kind === "lesson") return true;
+  const slice = sliceById(attempt.id);
+  if (!slice) return false;
+  const ranged = rangedSlice(slice, attempt.fromBar, attempt.toBar);
+  if (!ranged) return false;
+  return ranged.notes.every(
+    (note, index) => note.midi === attempt.expected[index],
+  );
 }
 
 function startBeats(attempt: LastAttempt): number[] | null {

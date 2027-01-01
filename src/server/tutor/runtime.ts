@@ -1,8 +1,7 @@
 import { mockTutorReply } from "./mock";
-import { currentTutorBrief } from "./brief";
+import { currentTutorContext } from "./brief";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
-import { getLastAttempt, listAllowedTasks } from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -39,17 +38,16 @@ async function pickModel(): Promise<string | null> {
 }
 
 async function liveTutor(model: string): Promise<TutorReply> {
-  const attempt = getLastAttempt();
-  const tasks = listAllowedTasks();
+  const context = currentTutorContext();
   const parsed = await runTutorLoop(
     (messages) => complete(model, messages),
-    currentTutorBrief(),
+    context.brief,
   );
   return {
     available: true,
     speech: parsed.speech,
-    task: parsed.task ?? tasks[0] ?? null,
-    attemptId: attempt?.id ?? null,
+    task: parsed.task ?? context.fallbackTask,
+    attemptId: context.attemptId,
   };
 }
 
