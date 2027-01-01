@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -10,69 +11,126 @@ import {
   type ReactNode,
 } from "react";
 import {
-  lastNoteLabel,
   preferredMidiInput,
   readMidiMemory,
   writeMidiMemory,
+  type MidiStatus,
 } from "@/lib/midi";
 
 type Listener = (midi: number, on: boolean) => void;
 
 type MidiState = {
-  status: string;
+  status: MidiStatus;
   error: string;
   inputs: { id: string; name: string }[];
   selectedId: string;
-  lastNote: string;
+  lastMidi: number | null;
   connect: () => Promise<void>;
   select: (id: string) => void;
   subscribe: (fn: Listener) => () => void;
 };
 
 const MidiContext = createContext<MidiState | null>(null);
+const RECONNECT_MS = 1500;
 
 export function MidiProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState("idle");
+  const [status, setStatus] = useState<MidiStatus>("idle");
   const [error, setError] = useState("");
   const [inputs, setInputs] = useState<{ id: string; name: string }[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [lastNote, setLastNote] = useState("");
+  const [lastMidi, setLastMidi] = useState<number | null>(null);
   const listeners = useRef(new Set<Listener>());
   const sourceRef = useRef<EventSource | null>(null);
   const accessRef = useRef<MIDIAccess | null>(null);
   const selectedRef = useRef("");
   const reconnectTimer = useRef<number | null>(null);
   const wantedRef = useRef(false);
+  const openingRef = useRef(false);
+  const bleNameRef = useRef("");
+
+  const subscribe = useCallback((fn: Listener) => {
+    listeners.current.add(fn);
+    return () => listeners.current.delete(fn);
+  }, []);
 
   function emit(midi: number, on: boolean) {
-    if (on) setLastNote(lastNoteLabel(midi));
+    if (on) setLastMidi(midi);
     listeners.current.forEach((fn) => fn(midi, on));
   }
 
-  async function connect() {
-    wantedRef.current = true;
-    setStatus("opening");
-    setError("");
-    const nextInputs: { id: string; name: string }[] = [];
-    if (navigator.requestMIDIAccess) {
-      try {
-        const access = await navigator.requestMIDIAccess();
-        accessRef.current = access;
-        access.onstatechange = () => {
-          if (wantedRef.current) void connect();
-        };
-        access.inputs.forEach((input) => {
-          nextInputs.push({ id: input.id, name: input.name ?? input.id });
-        });
-      } catch {
-        setError("Web MIDI permission was denied.");
-      }
+  function clearReconnect() {
+    if (reconnectTimer.current != null) {
+      window.clearTimeout(reconnectTimer.current);
+      reconnectTimer.current = null;
     }
+  }
+
+  function scheduleReconnect() {
+    if (!wantedRef.current) return;
+    setStatus("reconnecting");
+    clearReconnect();
+    reconnectTimer.current = window.setTimeout(() => {
+      void openBluetooth();
+    }, RECONNECT_MS);
+  }
+
+  function listInputs(): { id: string; name: string }[] {
+    const nextInputs: { id: string; name: string }[] = [];
+    accessRef.current?.inputs.forEach((input) => {
+      nextInputs.push({ id: input.id, name: input.name ?? input.id });
+    });
+    if (bleNameRef.current) {
+      nextInputs.push({ id: "ble", name: bleNameRef.current });
+    }
+    return nextInputs;
+  }
+
+  function refreshInputs() {
+    const nextInputs = listInputs();
+    setInputs(nextInputs);
+    const remembered = readMidiMemory().inputId;
+    const first = preferredMidiInput(nextInputs, remembered || selectedRef.current);
+    selectedRef.current = first;
+    setSelectedId(first);
+    if (nextInputs.length > 0) {
+      writeMidiMemory({ inputId: first, connected: true });
+      setStatus("ready");
+    } else if (wantedRef.current) {
+      setStatus("reconnecting");
+    } else {
+      setStatus("empty");
+    }
+  }
+
+  function bindAccess(access: MIDIAccess) {
+    accessRef.current = access;
+    access.onstatechange = () => {
+      if (wantedRef.current) refreshInputs();
+    };
+  }
+
+  async function openAccess() {
+    if (!navigator.requestMIDIAccess) return;
+    try {
+      const access = await navigator.requestMIDIAccess();
+      bindAccess(access);
+    } catch {
+      setError("Web MIDI permission was denied.");
+    }
+  }
+
+  async function openBluetooth() {
+    if (!wantedRef.current) return;
+    if (openingRef.current) {
+      scheduleReconnect();
+      return;
+    }
+    openingRef.current = true;
     try {
       const response = await fetch("/api/midi/open", { method: "POST" });
       const body = (await response.json()) as { name?: string; error?: string };
       if (response.ok && body.name) {
-        nextInputs.push({ id: "ble", name: body.name });
+        bleNameRef.current = body.name;
         sourceRef.current?.close();
         const source = new EventSource("/api/midi/live");
         source.onmessage = (event) => {
@@ -91,35 +149,46 @@ export function MidiProvider({ children }: { children: ReactNode }) {
         };
         source.onerror = () => {
           source.close();
-          if (!wantedRef.current) return;
-          setStatus("reconnecting");
-          if (reconnectTimer.current != null) {
-            window.clearTimeout(reconnectTimer.current);
-          }
-          reconnectTimer.current = window.setTimeout(() => {
-            void connect();
-          }, 1500);
+          if (sourceRef.current === source) sourceRef.current = null;
+          bleNameRef.current = "";
+          refreshInputs();
+          scheduleReconnect();
         };
         sourceRef.current = source;
-      } else if (body.error) {
-        setError(body.error);
+        setError("");
+        refreshInputs();
+        return;
       }
+      bleNameRef.current = "";
+      if (body.error) setError(body.error);
+      refreshInputs();
+      scheduleReconnect();
     } catch {
+      bleNameRef.current = "";
       setError("Could not open the Bluetooth piano.");
+      refreshInputs();
+      scheduleReconnect();
+    } finally {
+      openingRef.current = false;
     }
-    setInputs(nextInputs);
-    const remembered = readMidiMemory().inputId;
-    const first = preferredMidiInput(nextInputs, remembered);
-    selectedRef.current = first;
-    setSelectedId(first);
-    writeMidiMemory(first, nextInputs.length > 0);
-    setStatus(nextInputs.length > 0 ? "ready" : "empty");
+  }
+
+  async function connect() {
+    wantedRef.current = true;
+    clearReconnect();
+    setStatus("opening");
+    setError("");
+    await openAccess();
+    await openBluetooth();
+    if (!bleNameRef.current && listInputs().length === 0 && !wantedRef.current) {
+      setStatus("empty");
+    }
   }
 
   function select(id: string) {
     selectedRef.current = id;
     setSelectedId(id);
-    writeMidiMemory(id, true);
+    writeMidiMemory({ inputId: id, connected: true });
     const input = accessRef.current?.inputs.get(id);
     accessRef.current?.inputs.forEach((item) => {
       item.onmidimessage = null;
@@ -145,9 +214,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     return () => {
       wantedRef.current = false;
       sourceRef.current?.close();
-      if (reconnectTimer.current != null) {
-        window.clearTimeout(reconnectTimer.current);
-      }
+      clearReconnect();
     };
   }, []);
 
@@ -157,15 +224,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       error,
       inputs,
       selectedId,
-      lastNote,
+      lastMidi,
       connect,
       select,
-      subscribe(fn) {
-        listeners.current.add(fn);
-        return () => listeners.current.delete(fn);
-      },
+      subscribe,
     }),
-    [status, error, inputs, selectedId, lastNote],
+    [status, error, inputs, selectedId, lastMidi, subscribe],
   );
 
   return <MidiContext.Provider value={value}>{children}</MidiContext.Provider>;

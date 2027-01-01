@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  lastNoteLabel,
+  parseMidiMemory,
   preferredMidiInput,
+  serializeMidiMemory,
 } from "../src/lib/midi";
 
 const inputs = [
@@ -20,9 +21,10 @@ describe("MIDI reconnect", () => {
     expect(preferredMidiInput([], "ble")).toBe("");
   });
 
-  it("names the last played key with scientific pitch", () => {
-    expect(lastNoteLabel(60)).toBe("Middle C");
-    expect(lastNoteLabel(64)).toBe("E4");
-    expect(lastNoteLabel(null)).toBe("");
+  it("round-trips the remembered MIDI input as one record", () => {
+    expect(parseMidiMemory(null)).toEqual({ inputId: "", connected: false });
+    expect(parseMidiMemory("{")).toEqual({ inputId: "", connected: false });
+    const raw = serializeMidiMemory({ inputId: "ble", connected: true });
+    expect(parseMidiMemory(raw)).toEqual({ inputId: "ble", connected: true });
   });
 });

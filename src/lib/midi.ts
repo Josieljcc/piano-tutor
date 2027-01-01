@@ -1,7 +1,16 @@
-import { noteName } from "./notes";
+export const MIDI_MEMORY_KEY = "piano-tutor-midi";
 
-export const MIDI_INPUT_KEY = "piano-tutor-midi-input";
-export const MIDI_CONNECTED_KEY = "piano-tutor-midi-connected";
+export type MidiMemory = {
+  inputId: string;
+  connected: boolean;
+};
+
+export type MidiStatus =
+  | "idle"
+  | "opening"
+  | "reconnecting"
+  | "ready"
+  | "empty";
 
 export function preferredMidiInput(
   inputs: { id: string; name: string }[],
@@ -18,26 +27,31 @@ export function preferredMidiInput(
   return bluetooth?.id ?? inputs[0]?.id ?? "";
 }
 
-export function lastNoteLabel(midi: number | null): string {
-  if (midi == null) return "";
-  return noteName(midi);
+export function parseMidiMemory(raw: string | null): MidiMemory {
+  if (!raw) return { inputId: "", connected: false };
+  try {
+    const value = JSON.parse(raw) as Partial<MidiMemory>;
+    return {
+      inputId: typeof value.inputId === "string" ? value.inputId : "",
+      connected: value.connected === true,
+    };
+  } catch {
+    return { inputId: "", connected: false };
+  }
 }
 
-export function readMidiMemory(): {
-  inputId: string;
-  connected: boolean;
-} {
+export function serializeMidiMemory(memory: MidiMemory): string {
+  return JSON.stringify(memory);
+}
+
+export function readMidiMemory(): MidiMemory {
   if (typeof window === "undefined") {
     return { inputId: "", connected: false };
   }
-  return {
-    inputId: window.localStorage.getItem(MIDI_INPUT_KEY) ?? "",
-    connected: window.localStorage.getItem(MIDI_CONNECTED_KEY) === "1",
-  };
+  return parseMidiMemory(window.localStorage.getItem(MIDI_MEMORY_KEY));
 }
 
-export function writeMidiMemory(inputId: string, connected: boolean): void {
+export function writeMidiMemory(memory: MidiMemory): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(MIDI_INPUT_KEY, inputId);
-  window.localStorage.setItem(MIDI_CONNECTED_KEY, connected ? "1" : "0");
+  window.localStorage.setItem(MIDI_MEMORY_KEY, serializeMidiMemory(memory));
 }

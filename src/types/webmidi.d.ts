@@ -13,6 +13,7 @@ interface MIDIAccess {
     forEach: (fn: (input: MIDIInput) => void) => void;
     get: (id: string) => MIDIInput | undefined;
   };
+  onstatechange: ((event: Event) => void) | null;
 }
 
 interface Navigator {

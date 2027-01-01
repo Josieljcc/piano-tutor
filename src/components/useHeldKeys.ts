@@ -12,7 +12,7 @@ import {
 import { useMidi } from "./MidiProvider";
 
 export function useHeldKeys(onAttack: (midi: number) => void) {
-  const midi = useMidi();
+  const { subscribe } = useMidi();
   const attackRef = useRef(onAttack);
   attackRef.current = onAttack;
   const [mouseHeld, setMouseHeld] = useState<number[]>([]);
@@ -31,7 +31,7 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
   }, []);
 
   useEffect(() => {
-    return midi.subscribe((note, on) => {
+    return subscribe((note, on) => {
       if (on) {
         setMidiHeld((held) => holdNote(held, note));
         attackRef.current(note);
@@ -39,7 +39,7 @@ export function useHeldKeys(onAttack: (midi: number) => void) {
       }
       setMidiHeld((held) => releaseNote(held, note));
     });
-  }, [midi]);
+  }, [subscribe]);
 
   function clearListen() {
     for (const timer of listenTimers.current) window.clearTimeout(timer);
