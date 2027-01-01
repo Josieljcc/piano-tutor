@@ -79,6 +79,7 @@ export function lessonLockReason(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): string | null {
+  if (lessonOpen(lesson, completed)) return null;
   return lockSentence(
     lessonMissingIds(lesson, completed).map(
       (id) => lessonById(id)?.title ?? id,
@@ -91,7 +92,7 @@ export function sliceLockReason(
   lessonsDone: Record<string, boolean>,
   slicesDone: Record<string, boolean>,
 ): string | null {
-  if (slicesDone[slice.id]) return null;
+  if (sliceOpen(slice, lessonsDone, slicesDone)) return null;
   return lockSentence(
     sliceMissingIds(slice, lessonsDone, slicesDone).map((id) => {
       return lessonById(id)?.title ?? sliceById(id)?.title ?? id;
@@ -110,20 +111,13 @@ export function practiceCatalog(
     SLICES.map((slice) => slice.id),
     progress,
   );
-  const lessons = LESSONS.map((lesson) =>
-    practiceItem(
-      lesson,
-      lessonOpen(lesson, lessonsDone),
-      Boolean(lessonsDone[lesson.id]),
-      progress,
-      lessonLockReason(lesson, lessonsDone),
-    ),
+  const catalog = catalogProgress(lessonsDone, slicesDone);
+  const lessons = catalog.lessons.map((lesson) =>
+    practiceItem(lesson, progress, lessonLockReason(lesson, lessonsDone)),
   );
-  const slices = SLICES.map((slice) =>
+  const slices = catalog.slices.map((slice) =>
     practiceItem(
       slice,
-      sliceOpen(slice, lessonsDone, slicesDone),
-      Boolean(slicesDone[slice.id]),
       progress,
       sliceLockReason(slice, lessonsDone, slicesDone),
     ),
@@ -178,17 +172,15 @@ function lockSentence(missing: string[]): string | null {
 }
 
 function practiceItem(
-  item: { id: string; title: string },
-  open: boolean,
-  passed: boolean,
+  item: { id: string; title: string; open: boolean; passed: boolean },
   progress: Record<string, PracticeStats>,
   lockReason: string | null,
 ): PracticeItem {
   return {
     id: item.id,
     title: item.title,
-    open,
-    passed,
+    open: item.open,
+    passed: item.passed,
     attempts: progress[item.id]?.attempts ?? 0,
     bestScore: progress[item.id]?.bestScore ?? 0,
     lockReason,
