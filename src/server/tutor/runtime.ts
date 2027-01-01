@@ -58,7 +58,7 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.3,
-      max_tokens: 400,
+      max_tokens: 800,
       messages,
       tools: TUTOR_TOOL_DEFS,
     }),

@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { tutorFactBrief, tutorSpeakNow, tutorSystemPrompt } from "../src/server/tutor/prompt";
+
+describe("tutor prompt", () => {
+  it("puts judge facts, missed notes, and allowed tasks in the brief", () => {
+    const brief = tutorFactBrief({
+      attempt: {
+        id: "middle-c",
+        kind: "lesson",
+        title: "Middle C",
+        results: ["correct", "wrong", "wrong", "correct"],
+        score: 0.5,
+        passed: false,
+        expected: [60, 60, 60, 60],
+      },
+      nextOpen: "Hands together · phrase 1",
+      tasks: [{ kind: "pitch_drill", midi: 60 }],
+    });
+
+    expect(brief).toContain("Middle C lesson");
+    expect(brief).toContain("50 percent on time");
+    expect(brief).toContain("1. Middle C: correct");
+    expect(brief).toContain("2. Middle C: wrong");
+    expect(brief).toContain("Missed: Middle C wrong; Middle C wrong");
+    expect(brief).toContain("Hands together · phrase 1");
+    expect(brief).toContain('{"kind":"pitch_drill","midi":60}');
+    expect(brief).not.toContain("finger");
+  });
+
+  it("tells the model the player already saw the marks and forbids fingering", () => {
+    expect(tutorSystemPrompt()).toContain("already saw");
+    expect(tutorSystemPrompt()).toContain("fingering");
+    expect(tutorSystemPrompt()).toContain("propose_task");
+    expect(tutorSpeakNow()).toContain("propose_task");
+    expect(tutorSpeakNow()).not.toContain("Name the judge marks");
+  });
+});

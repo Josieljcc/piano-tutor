@@ -3,6 +3,17 @@ import { TUTOR_TOOL_DEFS, runTutorLoop } from "../src/server/tutor/loop";
 import { TUTOR_TOOLS } from "../src/server/tutor/tools";
 
 describe("tutor tool loop", () => {
+  it("sends the judge facts in the first tutor prompt", async () => {
+    let firstUser = "";
+    await runTutorLoop(async (messages) => {
+      const user = messages.find((message) => message.role === "user");
+      if (user && "content" in user) firstUser = user.content;
+      return { content: "Play the missed notes again. Ready?" };
+    });
+    expect(firstUser).toContain("Facts from the judge:");
+    expect(firstUser).toContain("Allowed tasks:");
+  });
+
   it("exposes only the closed tutor tools", () => {
     expect(TUTOR_TOOL_DEFS.map((tool) => tool.function.name)).toEqual([
       ...TUTOR_TOOLS,
@@ -61,6 +72,15 @@ describe("tutor tool loop", () => {
     const reply = await runTutorLoop(async () => turns[index++] ?? { content: "" });
     expect(reply.speech).toContain("Ready?");
     expect(reply.task).toBeNull();
+  });
+
+  it("keeps speech that uses the judge facts without a tool call", async () => {
+    const reply = await runTutorLoop(async () => ({
+      content: "Two Middle C notes were wrong. Try the Middle C drill.",
+    }));
+    expect(reply.speech).toBe(
+      "Two Middle C notes were wrong. Try the Middle C drill.",
+    );
   });
 
   it("asks the model to speak after an empty truncated turn", async () => {

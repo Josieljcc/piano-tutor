@@ -1,3 +1,4 @@
+import { currentTutorBrief, tutorSpeakNow, tutorSystemPrompt } from "./prompt";
 import type { ProposedTask } from "./schema";
 import { runTutorTool, TUTOR_TOOLS } from "./tools";
 
@@ -38,7 +39,8 @@ export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
     type: "function",
     function: {
       name: "propose_task",
-      description: "Propose one closed task from list_allowed_tasks.",
+      description:
+        "Propose one closed task. Copy every field from an allowed task, including midi, sliceId, bars, hand, or tempoBpm.",
       parameters: {
         type: "object",
         properties: {
@@ -60,8 +62,6 @@ export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
 ];
 
 const MAX_TURNS = 6;
-const SPEAK_NOW =
-  "Speak now in two short sentences. Name the judge marks and ask one question.";
 
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
@@ -69,21 +69,18 @@ export async function runTutorLoop(
   const messages: LoopMessage[] = [
     {
       role: "system",
-      content:
-        "You are a calm piano tutor. Speak English after the phrase. Never grade notes. Do not invent music theory. Use only the tool results. Call the tools you need. Then name the judge marks, ask one question about that phrase, and propose a closed task only through propose_task.",
+      content: tutorSystemPrompt(),
     },
     {
       role: "user",
-      content: "The phrase is finished. Use the tools, then speak to the player.",
+      content: `The phrase is finished. Facts from the judge:\n${currentTutorBrief()}\nCall propose_task if a task is allowed, then speak to the player.`,
     },
   ];
   let proposed: ProposedTask | null = null;
-  let usedTools = false;
   for (let turn = 0; turn < MAX_TURNS; turn += 1) {
     const reply = await complete(messages);
     const calls = reply.tool_calls ?? [];
     if (calls.length > 0) {
-      usedTools = true;
       messages.push({
         role: "assistant",
         content: reply.content ?? "",
@@ -104,8 +101,8 @@ export async function runTutorLoop(
       continue;
     }
     const speech = reply.content?.trim() ?? "";
-    if (!usedTools || !speech || reply.finish_reason === "length") {
-      messages.push({ role: "user", content: SPEAK_NOW });
+    if (!speech || reply.finish_reason === "length") {
+      messages.push({ role: "user", content: tutorSpeakNow() });
       continue;
     }
     return { speech, task: proposed };
