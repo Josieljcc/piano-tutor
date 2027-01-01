@@ -29,4 +29,12 @@ describe("agent environment", () => {
       "Code judges notes",
     );
   });
+
+  it("keeps the practice room layout classes", () => {
+    const css = read("src/app/globals.css");
+    expect(css).toContain(".grid.cards");
+    expect(css).toContain(".card.next");
+    expect(css).toContain(".room");
+    expect(css).toContain(".keyboard");
+  });
 });

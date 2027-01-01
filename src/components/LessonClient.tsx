@@ -204,39 +204,43 @@ export function LessonClient({
 
   return (
     <main>
-      <h1>{lesson.title}</h1>
-      <p>{lesson.intro}</p>
-      {results.length === 0 && current != null && !flash ? (
-        <p>Play {noteName(current)} on the piano to start.</p>
-      ) : null}
-      <Staff
-        notes={[{ midi: view.midi }]}
-        clef={lesson.clef}
-        currentIndexes={view.highlight ? [0] : undefined}
-        statuses={view.status ? [view.status] : undefined}
-      />
-      {lesson.showName && view.showName ? <p>{noteName(view.midi)}</p> : null}
-      <button type="button" onClick={() => void listen()}>
-        Listen
-      </button>
-      <Keyboard
-        onNote={keys.mouseDown}
-        onRelease={keys.mouseUp}
-        lit={view.guide}
-        held={keys.held}
-        judged={view.judged}
-      />
-      <p>
-        {results.map((status, i) => (
-          <span key={i}> {statusWord(status)}</span>
-        ))}
-      </p>
-      {done ? <PhraseVerdict results={results} /> : null}
-      {saveError ? <p className="error">{saveError}</p> : null}
-      <TutorPanel active={persist && saved && !saveError} />
-      {done && (!persist || saved || saveError) ? (
-        <Link href="/">Back to practice</Link>
-      ) : null}
+      <section className="room">
+        <h1>{lesson.title}</h1>
+        <p>{lesson.intro}</p>
+        {results.length === 0 && current != null && !flash ? (
+          <p>Play {noteName(current)} on the piano to start.</p>
+        ) : null}
+        <Staff
+          notes={[{ midi: view.midi }]}
+          clef={lesson.clef}
+          currentIndexes={view.highlight ? [0] : undefined}
+          statuses={view.status ? [view.status] : undefined}
+        />
+        {lesson.showName && view.showName ? <p>{noteName(view.midi)}</p> : null}
+        <div className="transport">
+          <button type="button" onClick={() => void listen()}>
+            Listen
+          </button>
+        </div>
+        <Keyboard
+          onNote={keys.mouseDown}
+          onRelease={keys.mouseUp}
+          lit={view.guide}
+          held={keys.held}
+          judged={view.judged}
+        />
+        <p>
+          {results.map((status, i) => (
+            <span key={i}> {statusWord(status)}</span>
+          ))}
+        </p>
+        {done ? <PhraseVerdict results={results} /> : null}
+        {saveError ? <p className="error">{saveError}</p> : null}
+        <TutorPanel active={persist && saved && !saveError} />
+        {done && (!persist || saved || saveError) ? (
+          <Link href="/">Back to practice</Link>
+        ) : null}
+      </section>
     </main>
   );
 }

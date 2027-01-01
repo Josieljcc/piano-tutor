@@ -7,6 +7,12 @@ export const dynamic = "force-dynamic";
 
 export default function HomePage() {
   const catalog = catalogProgress(completedMap("lesson"), completedMap("slice"));
+  const nextLesson = catalog.lessons.find(
+    (lesson) => lesson.open && !lesson.passed,
+  );
+  const nextSlice = nextLesson
+    ? undefined
+    : catalog.slices.find((slice) => slice.open && !slice.passed);
   return (
     <main>
       <CatalogRefresh />
@@ -17,9 +23,14 @@ export default function HomePage() {
       </p>
       <section className="panel">
         <h2>Reading</h2>
-        <div className="grid">
+        <div className="grid cards">
           {catalog.lessons.map((lesson) => (
-            <article className="card" key={lesson.id}>
+            <article
+              className={
+                nextLesson?.id === lesson.id ? "card next" : "card"
+              }
+              key={lesson.id}
+            >
               <strong>{lesson.title}</strong>
               <div className="muted">
                 {lesson.passed ? "Passed" : lesson.open ? "Open" : "Locked"}
@@ -33,9 +44,12 @@ export default function HomePage() {
       </section>
       <section className="panel">
         <h2>Ode to Joy</h2>
-        <div className="grid">
+        <div className="grid cards">
           {catalog.slices.map((slice) => (
-            <article className="card" key={slice.id}>
+            <article
+              className={nextSlice?.id === slice.id ? "card next" : "card"}
+              key={slice.id}
+            >
               <strong>{slice.title}</strong>
               <div className="muted">
                 {slice.passed ? "Passed" : slice.open ? "Open" : "Locked"}

@@ -52,10 +52,15 @@ header {
   margin: 12px 0;
 }
 .grid { display: grid; gap: 12px; }
+.grid.cards { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.card.next { outline: 2px solid var(--accent); }
+.room { display: grid; gap: 16px; }
+.transport { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.tempo { display: flex; gap: 8px; align-items: center; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 .staff { width: 100%; background: var(--staff); color: var(--staff-ink); border-radius: 8px; }
-.keyboard { position: relative; height: 140px; margin-top: 16px; }
+.keyboard { position: relative; width: min(100%, 720px); height: 168px; margin-top: 16px; }
 .key {
   position: absolute;
   border: 1px solid #333;
@@ -63,8 +68,8 @@ header {
   color: #222;
 }
 .key.white {
-  width: 36px;
-  height: 140px;
+  width: 48px;
+  height: 168px;
   padding: 0 0 8px;
   font-size: 12px;
   line-height: 1;
@@ -73,8 +78,8 @@ header {
   justify-content: center;
 }
 .key.black {
-  width: 22px;
-  height: 88px;
+  width: 28px;
+  height: 104px;
   background: #222;
   z-index: 1;
 }
@@ -91,3 +96,4 @@ button, select {
   border-radius: 8px;
   padding: 8px 12px;
 }
+button.primary { background: var(--accent); color: #102016; }

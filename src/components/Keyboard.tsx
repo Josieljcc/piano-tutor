@@ -31,7 +31,7 @@ export function Keyboard({
           midi={midi}
           face={keyFace(midi)}
           className="white"
-          left={index * 36}
+          left={index * 48}
           held={held}
           lit={lit}
           judged={judged}
@@ -48,7 +48,7 @@ export function Keyboard({
               key={midi}
               midi={midi}
               className="black"
-              left={left * 36 - 10}
+              left={left * 48 - 14}
               held={held}
               lit={lit}
               judged={judged}
