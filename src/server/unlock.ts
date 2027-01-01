@@ -27,7 +27,7 @@ export function lessonOpen(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): boolean {
-  return lessonMissing(lesson, completed).length === 0;
+  return lessonMissingIds(lesson, completed).length === 0;
 }
 
 export function sliceOpen(
@@ -36,7 +36,7 @@ export function sliceOpen(
   slicesDone: Record<string, boolean>,
 ): boolean {
   if (slicesDone[slice.id]) return true;
-  return sliceMissing(slice, lessonsDone, slicesDone).length === 0;
+  return sliceMissingIds(slice, lessonsDone, slicesDone).length === 0;
 }
 
 export function catalogProgress(
@@ -79,7 +79,11 @@ export function lessonLockReason(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): string | null {
-  return lockSentence(lessonMissing(lesson, completed));
+  return lockSentence(
+    lessonMissingIds(lesson, completed).map(
+      (id) => lessonById(id)?.title ?? id,
+    ),
+  );
 }
 
 export function sliceLockReason(
@@ -88,7 +92,11 @@ export function sliceLockReason(
   slicesDone: Record<string, boolean>,
 ): string | null {
   if (slicesDone[slice.id]) return null;
-  return lockSentence(sliceMissing(slice, lessonsDone, slicesDone));
+  return lockSentence(
+    sliceMissingIds(slice, lessonsDone, slicesDone).map((id) => {
+      return lessonById(id)?.title ?? sliceById(id)?.title ?? id;
+    }),
+  );
 }
 
 export function passedMap(
@@ -113,17 +121,31 @@ export function practiceCatalog(
     SLICES.map((slice) => slice.id),
     progress,
   );
-  const catalog = catalogProgress(lessonsDone, slicesDone);
-  const lessons = catalog.lessons.map((lesson) =>
-    practiceItem(lesson, progress, lessonLockReason(lesson, lessonsDone)),
-  );
-  const slices = catalog.slices.map((slice) =>
-    practiceItem(
-      slice,
+  const lessons = LESSONS.map((lesson) => {
+    const missing = lessonMissingIds(lesson, lessonsDone);
+    return practiceItem(
+      lesson,
+      missing.length === 0,
+      Boolean(lessonsDone[lesson.id]),
       progress,
-      sliceLockReason(slice, lessonsDone, slicesDone),
-    ),
-  );
+      lockSentence(missing.map((id) => lessonById(id)?.title ?? id)),
+    );
+  });
+  const slices = SLICES.map((slice) => {
+    const passed = Boolean(slicesDone[slice.id]);
+    const missing = passed
+      ? []
+      : sliceMissingIds(slice, lessonsDone, slicesDone);
+    return practiceItem(
+      slice,
+      passed || missing.length === 0,
+      passed,
+      progress,
+      lockSentence(
+        missing.map((id) => lessonById(id)?.title ?? sliceById(id)?.title ?? id),
+      ),
+    );
+  });
   const next = nextOpenItem(lessons, slices);
   return {
     nextWork: next?.title ?? null,
@@ -133,25 +155,25 @@ export function practiceCatalog(
   };
 }
 
-function lessonMissing(
+function lessonMissingIds(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): string[] {
   if (lesson.prereq == null || completed[lesson.prereq]) return [];
-  return [lessonById(lesson.prereq)?.title ?? lesson.prereq];
+  return [lesson.prereq];
 }
 
-function sliceMissing(
+function sliceMissingIds(
   slice: Slice,
   lessonsDone: Record<string, boolean>,
   slicesDone: Record<string, boolean>,
 ): string[] {
   const missing: string[] = [];
   if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) {
-    missing.push(lessonById(slice.requiresLesson)?.title ?? slice.requiresLesson);
+    missing.push(slice.requiresLesson);
   }
   for (const id of slice.requiresSlices) {
-    if (!slicesDone[id]) missing.push(sliceById(id)?.title ?? id);
+    if (!slicesDone[id]) missing.push(id);
   }
   return missing;
 }
@@ -163,15 +185,17 @@ function lockSentence(missing: string[]): string | null {
 }
 
 function practiceItem(
-  item: { id: string; title: string; open: boolean; passed: boolean },
+  item: { id: string; title: string },
+  open: boolean,
+  passed: boolean,
   progress: Record<string, PracticeStats>,
   lockReason: string | null,
 ): PracticeItem {
   return {
     id: item.id,
     title: item.title,
-    open: item.open,
-    passed: item.passed,
+    open,
+    passed,
     attempts: progress[item.id]?.attempts ?? 0,
     bestScore: progress[item.id]?.bestScore ?? 0,
     lockReason,
