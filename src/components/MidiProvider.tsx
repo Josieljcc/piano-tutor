@@ -125,10 +125,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     };
   }
 
-  function rememberInput(inputId: string) {
-    writeMidiMemory({ inputId, connected: true });
-  }
-
   function refreshInputs() {
     const nextInputs = listInputs();
     inputsRef.current = nextInputs;
@@ -141,7 +137,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     selectedRef.current = first;
     setSelectedId(first);
     bindSelected(first);
-    if (!memory.inputId && first) rememberInput(first);
     applyStatus();
   }
 
@@ -234,12 +229,19 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     setError("");
     await openAccess();
     await openBluetooth();
+    const memory = readMidiMemory();
+    if (selectedRef.current) {
+      writeMidiMemory({
+        inputId: memory.inputId || selectedRef.current,
+        connected: true,
+      });
+    }
   }
 
   function select(id: string) {
     selectedRef.current = id;
     setSelectedId(id);
-    rememberInput(id);
+    writeMidiMemory({ inputId: id, connected: true });
     bindSelected(id);
   }
 

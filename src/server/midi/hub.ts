@@ -34,23 +34,38 @@ function listenerPidPath(): string {
   return join(listenerDir(), "listen.pid");
 }
 
-function listenerPath(pid: number): string {
+function listenerExePath(): string {
+  return join(listenerDir(), "listen.exe");
+}
+
+function staleListenerPids(): number[] {
+  const expected = listenerExePath().toLowerCase();
   try {
-    return execFileSync(
+    const out = execFileSync(
       "powershell.exe",
       [
         "-NoProfile",
         "-Command",
-        `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).Path`,
+        "Get-Process -Name listen -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id)`t$($_.Path)\" }",
       ],
       { encoding: "utf8", windowsHide: true },
-    ).trim();
+    );
+    return out
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .flatMap((line) => {
+        const [id, path] = line.split("\t");
+        const pid = Number(id);
+        if (!Number.isInteger(pid) || pid <= 0) return [];
+        return path?.toLowerCase() === expected ? [pid] : [];
+      });
   } catch {
-    return "";
+    return [];
   }
 }
 
-function waitForExit(pid: number): void {
+async function waitForExit(pid: number): Promise<void> {
   const started = Date.now();
   while (Date.now() - started < 2000) {
     try {
@@ -58,23 +73,21 @@ function waitForExit(pid: number): void {
     } catch {
       return;
     }
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
 
-function stopStaleListener(): void {
-  const pidPath = listenerPidPath();
-  if (!existsSync(pidPath)) return;
-  const pid = Number(readFileSync(pidPath, "utf8"));
-  if (Number.isInteger(pid) && pid > 0 && listenerPath(pid).toLowerCase().endsWith("listen.exe")) {
+async function stopStaleListeners(): Promise<void> {
+  for (const pid of staleListenerPids()) {
     try {
       process.kill(pid);
-      waitForExit(pid);
+      await waitForExit(pid);
     } catch {
       // The previous listener is already gone.
     }
   }
   try {
-    unlinkSync(pidPath);
+    unlinkSync(listenerPidPath());
   } catch {
     // The pid file can disappear with the process.
   }
@@ -162,7 +175,7 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
   if (child) return waitForReady();
 
   try {
-    stopStaleListener();
+    await stopStaleListeners();
     const exe = await compileListener();
     const spawned = spawn(exe, [], { windowsHide: true });
     child = spawned;
@@ -180,9 +193,10 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
       child = null;
       lastReady = null;
       try {
-        unlinkSync(listenerPidPath());
+        const recorded = Number(readFileSync(listenerPidPath(), "utf8"));
+        if (recorded === spawned.pid) unlinkSync(listenerPidPath());
       } catch {
-        // The pid file can already be gone.
+        // The pid file can already belong to a replacement listener.
       }
       emit({ kind: "fail", error: "The Bluetooth piano listener stopped." });
     });
