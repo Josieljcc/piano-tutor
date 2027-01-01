@@ -1,7 +1,8 @@
 import { mockTutorReply } from "./mock";
+import { currentTutorContext } from "./brief";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
-import { runTutorTool } from "./tools";
+import { applyTutorTool } from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -38,13 +39,17 @@ async function pickModel(): Promise<string | null> {
 }
 
 async function liveTutor(model: string): Promise<TutorReply> {
-  const parsed = await runTutorLoop((messages) => complete(model, messages));
-  const last = runTutorTool("get_last_attempt", {}) as { id?: string } | null;
+  const context = currentTutorContext();
+  const parsed = await runTutorLoop(
+    (messages) => complete(model, messages),
+    context.brief,
+    (name, args) => applyTutorTool(context.read, name, args),
+  );
   return {
     available: true,
     speech: parsed.speech,
-    task: parsed.task,
-    attemptId: last?.id ?? null,
+    task: parsed.task ?? context.fallbackTask,
+    attemptId: context.attemptId,
   };
 }
 
@@ -58,7 +63,7 @@ async function complete(
     body: JSON.stringify({
       model,
       temperature: 0.3,
-      max_tokens: 400,
+      max_tokens: 800,
       messages,
       tools: TUTOR_TOOL_DEFS,
     }),

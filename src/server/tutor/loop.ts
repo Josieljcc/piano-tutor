@@ -1,5 +1,6 @@
+import { tutorSpeakNow, tutorSystemPrompt, tutorUserPrompt } from "./prompt";
 import type { ProposedTask } from "./schema";
-import { runTutorTool, TUTOR_TOOLS } from "./tools";
+import { TUTOR_TOOLS } from "./tools";
 
 export type TutorToolDef = {
   type: "function";
@@ -38,7 +39,8 @@ export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
     type: "function",
     function: {
       name: "propose_task",
-      description: "Propose one closed task from list_allowed_tasks.",
+      description:
+        "Propose one closed task. Copy every field from an allowed task, including midi, sliceId, bars, hand, or tempoBpm.",
       parameters: {
         type: "object",
         properties: {
@@ -60,37 +62,34 @@ export const TUTOR_TOOL_DEFS: TutorToolDef[] = [
 ];
 
 const MAX_TURNS = 6;
-const SPEAK_NOW =
-  "Speak now in two short sentences. Name the judge marks and ask one question.";
 
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
+  brief: string,
+  runTool: (name: string, args: unknown) => unknown,
 ): Promise<{ speech: string; task: ProposedTask | null }> {
   const messages: LoopMessage[] = [
     {
       role: "system",
-      content:
-        "You are a calm piano tutor. Speak English after the phrase. Never grade notes. Do not invent music theory. Use only the tool results. Call the tools you need. Then name the judge marks, ask one question about that phrase, and propose a closed task only through propose_task.",
+      content: tutorSystemPrompt(),
     },
     {
       role: "user",
-      content: "The phrase is finished. Use the tools, then speak to the player.",
+      content: tutorUserPrompt(brief),
     },
   ];
   let proposed: ProposedTask | null = null;
-  let usedTools = false;
   for (let turn = 0; turn < MAX_TURNS; turn += 1) {
     const reply = await complete(messages);
     const calls = reply.tool_calls ?? [];
     if (calls.length > 0) {
-      usedTools = true;
       messages.push({
         role: "assistant",
         content: reply.content ?? "",
         tool_calls: calls,
       });
       for (const call of calls) {
-        const result = runCall(call);
+        const result = runCall(call, runTool);
         if (call.function.name === "propose_task") {
           const accepted = acceptedTask(result);
           if (accepted) proposed = accepted;
@@ -104,8 +103,8 @@ export async function runTutorLoop(
       continue;
     }
     const speech = reply.content?.trim() ?? "";
-    if (!usedTools || !speech || reply.finish_reason === "length") {
-      messages.push({ role: "user", content: SPEAK_NOW });
+    if (!speech || reply.finish_reason === "length") {
+      messages.push({ role: "user", content: tutorSpeakNow() });
       continue;
     }
     return { speech, task: proposed };
@@ -130,11 +129,14 @@ function tool(
   };
 }
 
-function runCall(call: ToolCall): unknown {
+function runCall(
+  call: ToolCall,
+  runTool: (name: string, args: unknown) => unknown,
+): unknown {
   const raw = call.function.arguments.trim();
-  if (!raw) return runTutorTool(call.function.name, {});
+  if (!raw) return runTool(call.function.name, {});
   try {
-    return runTutorTool(call.function.name, JSON.parse(raw) as unknown);
+    return runTool(call.function.name, JSON.parse(raw) as unknown);
   } catch {
     return { error: "Task rejected. Use a closed template." };
   }

@@ -1,11 +1,13 @@
-import { getLastAttempt, getWeakSpots, listAllowedTasks, proposeTask } from "./tools";
+import { completedMap } from "../store";
+import { readTutorAttempt } from "./judged";
 import type { TutorReply } from "./schema";
+import { allowedTasks } from "./tasks";
 
 export type { TutorReply };
 
 export function mockTutorReply(): TutorReply {
-  const attempt = getLastAttempt();
-  if (!attempt) {
+  const read = readTutorAttempt();
+  if (read.state === "missing") {
     return {
       available: true,
       speech: "Play a lesson or a slice first. I will talk after the phrase.",
@@ -13,15 +15,24 @@ export function mockTutorReply(): TutorReply {
       attemptId: null,
     };
   }
-  const weak = getWeakSpots();
-  const task = listAllowedTasks()[0] ?? null;
-  const accepted = task ? proposeTask(task) : null;
-  const proposed = accepted && !("error" in accepted) ? accepted : null;
+  if (read.state === "unreadable") {
+    return {
+      available: true,
+      speech: "Play the phrase again when you are ready.",
+      task: null,
+      attemptId: read.id,
+    };
+  }
+  const attempt = read.attempt;
+  const weak = attempt.notes.filter((note) => note.status !== "correct");
+  const task =
+    allowedTasks(attempt, completedMap("lesson"), completedMap("slice"))[0] ??
+    null;
   if (attempt.passed) {
     return {
       available: true,
       speech: `That phrase passed at ${Math.round(attempt.score * 100)} percent. What felt easiest in that phrase?`,
-      task: proposed,
+      task,
       attemptId: attempt.id,
     };
   }
@@ -29,7 +40,7 @@ export function mockTutorReply(): TutorReply {
   return {
     available: true,
     speech: `The judge marked ${names}. ${weak.some((item) => item.status === "late") ? "Which of those notes felt late?" : "Which of those notes felt wrong?"} Try the proposed drill, then play the phrase again.`,
-    task: proposed,
+    task,
     attemptId: attempt.id,
   };
 }

@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { LESSONS, SLICES } from "./content";
+import type { Status } from "./judge/rules";
 
 export type ProgressRow = {
   id: string;
@@ -13,7 +14,7 @@ export type ProgressRow = {
 export type LastAttempt = {
   id: string;
   kind: "lesson" | "slice";
-  results: string[];
+  results: Status[];
   score: number;
   passed: boolean;
   expected: number[];
@@ -22,14 +23,20 @@ export type LastAttempt = {
   tempoBpm?: number;
 };
 
-const dbPath = resolve(process.cwd(), "data", "piano-tutor.db");
+function dbPath(): string {
+  return (
+    process.env.PIANO_TUTOR_STORE ??
+    resolve(process.cwd(), "data", "piano-tutor.db")
+  );
+}
 
 let db: DatabaseSync | null = null;
 
 function openDb(): DatabaseSync {
   if (db) return db;
-  mkdirSync(dirname(dbPath), { recursive: true });
-  db = new DatabaseSync(dbPath);
+  const path = dbPath();
+  mkdirSync(dirname(path), { recursive: true });
+  db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS progress (
       id TEXT PRIMARY KEY,
