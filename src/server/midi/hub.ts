@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -24,6 +24,7 @@ type Listener = (event: MidiLiveEvent) => void;
 const listeners = new Set<Listener>();
 let child: ChildProcess | null = null;
 let lastReady: MidiLiveEvent | null = null;
+let opening: Promise<MidiLiveEvent> | null = null;
 
 function listenerDir(): string {
   return join(tmpdir(), "piano-tutor-midi");
@@ -33,13 +34,41 @@ function listenerPidPath(): string {
   return join(listenerDir(), "listen.pid");
 }
 
+function listenerPath(pid: number): string {
+  try {
+    return execFileSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-Command",
+        `(Get-Process -Id ${pid} -ErrorAction SilentlyContinue).Path`,
+      ],
+      { encoding: "utf8", windowsHide: true },
+    ).trim();
+  } catch {
+    return "";
+  }
+}
+
+function waitForExit(pid: number): void {
+  const started = Date.now();
+  while (Date.now() - started < 2000) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return;
+    }
+  }
+}
+
 function stopStaleListener(): void {
   const pidPath = listenerPidPath();
   if (!existsSync(pidPath)) return;
   const pid = Number(readFileSync(pidPath, "utf8"));
-  if (Number.isInteger(pid) && pid > 0) {
+  if (Number.isInteger(pid) && pid > 0 && listenerPath(pid).toLowerCase().endsWith("listen.exe")) {
     try {
       process.kill(pid);
+      waitForExit(pid);
     } catch {
       // The previous listener is already gone.
     }
@@ -119,26 +148,42 @@ export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
       error: "Bluetooth MIDI on this path exists on Windows.",
     };
   }
+  if (opening) return opening;
+  opening = openBluetoothListener();
+  try {
+    return await opening;
+  } finally {
+    opening = null;
+  }
+}
+
+async function openBluetoothListener(): Promise<MidiLiveEvent> {
   if (child && lastReady) return lastReady;
   if (child) return waitForReady();
 
   try {
-    const exe = await compileListener();
     stopStaleListener();
-    child = spawn(exe, [], { windowsHide: true });
-    if (child.pid) writeFileSync(listenerPidPath(), String(child.pid));
-    child.stdout?.setEncoding("utf8");
+    const exe = await compileListener();
+    const spawned = spawn(exe, [], { windowsHide: true });
+    child = spawned;
+    if (spawned.pid) writeFileSync(listenerPidPath(), String(spawned.pid));
+    spawned.stdout?.setEncoding("utf8");
     let buffer = "";
-    child.stdout?.on("data", (chunk: string) => {
+    spawned.stdout?.on("data", (chunk: string) => {
       buffer += chunk;
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? "";
       for (const line of lines) handleLine(line.trim());
     });
-    child.on("exit", () => {
+    spawned.on("exit", () => {
+      if (child !== spawned) return;
       child = null;
       lastReady = null;
-      stopStaleListener();
+      try {
+        unlinkSync(listenerPidPath());
+      } catch {
+        // The pid file can already be gone.
+      }
       emit({ kind: "fail", error: "The Bluetooth piano listener stopped." });
     });
     return await waitForReady();
@@ -184,8 +229,6 @@ function waitForReady(): Promise<MidiLiveEvent> {
     const timer = setTimeout(() => {
       listeners.delete(onEvent);
       child?.kill();
-      child = null;
-      lastReady = null;
       resolve({
         kind: "fail",
         error:

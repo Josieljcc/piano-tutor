@@ -142,9 +142,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     setSelectedId(first);
     bindSelected(first);
     if (!memory.inputId && first) rememberInput(first);
-    else if (memory.connected) {
-      writeMidiMemory({ inputId: memory.inputId, connected: true });
-    }
     applyStatus();
   }
 
@@ -161,6 +158,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       const access = await navigator.requestMIDIAccess();
       if (!wantedRef.current) return;
       bindAccess(access);
+      refreshInputs();
     } catch {
       setError("Web MIDI permission was denied.");
     }

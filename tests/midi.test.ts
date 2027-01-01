@@ -19,6 +19,9 @@ describe("MIDI reconnect", () => {
       "usb-1",
     );
     expect(preferredMidiInput([], "ble")).toBe("");
+    expect(
+      preferredMidiInput([{ id: "usb-1", name: "USB Piano" }], "ble"),
+    ).toBe("usb-1");
   });
 
   it("round-trips the remembered MIDI input as one record", () => {
