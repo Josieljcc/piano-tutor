@@ -31,19 +31,18 @@ describe("practice progress", () => {
   it("shows attempts, best score, next work, and lock reasons", () => {
     const catalog = practiceCatalog({
       "middle-c": {
-        id: "middle-c",
         attempts: 3,
         bestScore: 1,
         passed: true,
       },
       "ode-ht-1": {
-        id: "ode-ht-1",
         attempts: 4,
         bestScore: 0,
         passed: false,
       },
     });
     expect(catalog.nextWork).toBe("D4 and E4");
+    expect(catalog.nextWorkId).toBe("d4-e4");
     expect(catalog.lessons[0]).toMatchObject({
       id: "middle-c",
       attempts: 3,

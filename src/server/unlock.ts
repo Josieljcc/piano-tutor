@@ -1,11 +1,33 @@
 import { LESSONS, SLICES, lessonById, sliceById, type Lesson, type Slice } from "./content";
-import type { ProgressRow } from "./store";
+
+export type PracticeStats = {
+  attempts: number;
+  bestScore: number;
+  passed: boolean;
+};
+
+export type PracticeItem = {
+  id: string;
+  title: string;
+  open: boolean;
+  passed: boolean;
+  attempts: number;
+  bestScore: number;
+  lockReason: string | null;
+};
+
+export type PracticeCatalog = {
+  nextWork: string | null;
+  nextWorkId: string | null;
+  lessons: PracticeItem[];
+  slices: PracticeItem[];
+};
 
 export function lessonOpen(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): boolean {
-  return lesson.prereq == null || Boolean(completed[lesson.prereq]);
+  return lessonMissing(lesson, completed).length === 0;
 }
 
 export function sliceOpen(
@@ -14,8 +36,7 @@ export function sliceOpen(
   slicesDone: Record<string, boolean>,
 ): boolean {
   if (slicesDone[slice.id]) return true;
-  if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) return false;
-  return slice.requiresSlices.every((id) => slicesDone[id]);
+  return sliceMissing(slice, lessonsDone, slicesDone).length === 0;
 }
 
 export function catalogProgress(
@@ -40,18 +61,25 @@ export function nextOpenTitle(
   lessons: { title: string; open: boolean; passed: boolean }[],
   slices: { title: string; open: boolean; passed: boolean }[],
 ): string | null {
-  const lesson = lessons.find((item) => item.open && !item.passed);
-  if (lesson) return lesson.title;
-  const slice = slices.find((item) => item.open && !item.passed);
-  return slice?.title ?? null;
+  return nextOpenItem(lessons, slices)?.title ?? null;
+}
+
+export function nextOpenItem<T extends { title: string; open: boolean; passed: boolean }>(
+  lessons: T[],
+  slices: T[],
+): T | null {
+  return (
+    lessons.find((item) => item.open && !item.passed) ??
+    slices.find((item) => item.open && !item.passed) ??
+    null
+  );
 }
 
 export function lessonLockReason(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): string | null {
-  if (lessonOpen(lesson, completed) || lesson.prereq == null) return null;
-  return `Pass ${lessonById(lesson.prereq)?.title ?? lesson.prereq} first.`;
+  return lockSentence(lessonMissing(lesson, completed));
 }
 
 export function sliceLockReason(
@@ -59,7 +87,65 @@ export function sliceLockReason(
   lessonsDone: Record<string, boolean>,
   slicesDone: Record<string, boolean>,
 ): string | null {
-  if (sliceOpen(slice, lessonsDone, slicesDone)) return null;
+  if (slicesDone[slice.id]) return null;
+  return lockSentence(sliceMissing(slice, lessonsDone, slicesDone));
+}
+
+export function passedMap(
+  ids: string[],
+  progress: Record<string, { passed: boolean }>,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const id of ids) {
+    if (progress[id]?.passed) out[id] = true;
+  }
+  return out;
+}
+
+export function practiceCatalog(
+  progress: Record<string, PracticeStats>,
+): PracticeCatalog {
+  const lessonsDone = passedMap(
+    LESSONS.map((lesson) => lesson.id),
+    progress,
+  );
+  const slicesDone = passedMap(
+    SLICES.map((slice) => slice.id),
+    progress,
+  );
+  const catalog = catalogProgress(lessonsDone, slicesDone);
+  const lessons = catalog.lessons.map((lesson) =>
+    practiceItem(lesson, progress, lessonLockReason(lesson, lessonsDone)),
+  );
+  const slices = catalog.slices.map((slice) =>
+    practiceItem(
+      slice,
+      progress,
+      sliceLockReason(slice, lessonsDone, slicesDone),
+    ),
+  );
+  const next = nextOpenItem(lessons, slices);
+  return {
+    nextWork: next?.title ?? null,
+    nextWorkId: next?.id ?? null,
+    lessons,
+    slices,
+  };
+}
+
+function lessonMissing(
+  lesson: Lesson,
+  completed: Record<string, boolean>,
+): string[] {
+  if (lesson.prereq == null || completed[lesson.prereq]) return [];
+  return [lessonById(lesson.prereq)?.title ?? lesson.prereq];
+}
+
+function sliceMissing(
+  slice: Slice,
+  lessonsDone: Record<string, boolean>,
+  slicesDone: Record<string, boolean>,
+): string[] {
   const missing: string[] = [];
   if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) {
     missing.push(lessonById(slice.requiresLesson)?.title ?? slice.requiresLesson);
@@ -67,45 +153,27 @@ export function sliceLockReason(
   for (const id of slice.requiresSlices) {
     if (!slicesDone[id]) missing.push(sliceById(id)?.title ?? id);
   }
+  return missing;
+}
+
+function lockSentence(missing: string[]): string | null {
   if (missing.length === 0) return null;
   if (missing.length === 1) return `Pass ${missing[0]} first.`;
   return `Pass ${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]} first.`;
 }
 
-export function practiceCatalog(progress: Record<string, ProgressRow>) {
-  const lessonsDone = doneMap(
-    LESSONS.map((lesson) => lesson.id),
-    progress,
-  );
-  const slicesDone = doneMap(
-    SLICES.map((slice) => slice.id),
-    progress,
-  );
-  const catalog = catalogProgress(lessonsDone, slicesDone);
+function practiceItem(
+  item: { id: string; title: string; open: boolean; passed: boolean },
+  progress: Record<string, PracticeStats>,
+  lockReason: string | null,
+): PracticeItem {
   return {
-    nextWork: nextOpenTitle(catalog.lessons, catalog.slices),
-    lessons: catalog.lessons.map((lesson) => ({
-      ...lesson,
-      attempts: progress[lesson.id]?.attempts ?? 0,
-      bestScore: progress[lesson.id]?.bestScore ?? 0,
-      lockReason: lessonLockReason(lesson, lessonsDone),
-    })),
-    slices: catalog.slices.map((slice) => ({
-      ...slice,
-      attempts: progress[slice.id]?.attempts ?? 0,
-      bestScore: progress[slice.id]?.bestScore ?? 0,
-      lockReason: sliceLockReason(slice, lessonsDone, slicesDone),
-    })),
+    id: item.id,
+    title: item.title,
+    open: item.open,
+    passed: item.passed,
+    attempts: progress[item.id]?.attempts ?? 0,
+    bestScore: progress[item.id]?.bestScore ?? 0,
+    lockReason,
   };
-}
-
-function doneMap(
-  ids: string[],
-  progress: Record<string, ProgressRow>,
-): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const id of ids) {
-    if (progress[id]?.passed) out[id] = true;
-  }
-  return out;
 }

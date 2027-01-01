@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { LESSONS, SLICES } from "./content";
 import type { Status } from "./judge/rules";
+import { passedMap } from "./unlock";
 
 export type ProgressRow = {
   id: string;
@@ -112,11 +113,9 @@ export function saveAttempt(id: string, score: number, passed: boolean): Progres
 }
 
 export function completedMap(kind: "lesson" | "slice"): Record<string, boolean> {
-  const progress = readProgress();
-  const ids = kind === "lesson" ? LESSONS.map((lesson) => lesson.id) : SLICES.map((slice) => slice.id);
-  const out: Record<string, boolean> = {};
-  for (const id of ids) {
-    if (progress[id]?.passed) out[id] = true;
-  }
-  return out;
+  const ids =
+    kind === "lesson"
+      ? LESSONS.map((lesson) => lesson.id)
+      : SLICES.map((slice) => slice.id);
+  return passedMap(ids, readProgress());
 }
