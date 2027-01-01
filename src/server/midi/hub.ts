@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,6 +25,32 @@ const listeners = new Set<Listener>();
 let child: ChildProcess | null = null;
 let lastReady: MidiLiveEvent | null = null;
 
+function listenerDir(): string {
+  return join(tmpdir(), "piano-tutor-midi");
+}
+
+function listenerPidPath(): string {
+  return join(listenerDir(), "listen.pid");
+}
+
+function stopStaleListener(): void {
+  const pidPath = listenerPidPath();
+  if (!existsSync(pidPath)) return;
+  const pid = Number(readFileSync(pidPath, "utf8"));
+  if (Number.isInteger(pid) && pid > 0) {
+    try {
+      process.kill(pid);
+    } catch {
+      // The previous listener is already gone.
+    }
+  }
+  try {
+    unlinkSync(pidPath);
+  } catch {
+    // The pid file can disappear with the process.
+  }
+}
+
 function emit(event: MidiLiveEvent): void {
   if (event.kind === "ready") lastReady = event;
   for (const listener of listeners) listener(event);
@@ -37,7 +64,7 @@ function cscPath(): string {
 }
 
 async function compileListener(): Promise<string> {
-  const dir = join(tmpdir(), "piano-tutor-midi");
+  const dir = listenerDir();
   mkdirSync(dir, { recursive: true });
   const source = join(process.cwd(), "native", "midi-win", "listen.cs");
   const csPath = join(dir, "listen.cs");
@@ -97,7 +124,9 @@ export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
 
   try {
     const exe = await compileListener();
+    stopStaleListener();
     child = spawn(exe, [], { windowsHide: true });
+    if (child.pid) writeFileSync(listenerPidPath(), String(child.pid));
     child.stdout?.setEncoding("utf8");
     let buffer = "";
     child.stdout?.on("data", (chunk: string) => {
@@ -109,6 +138,7 @@ export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
     child.on("exit", () => {
       child = null;
       lastReady = null;
+      stopStaleListener();
       emit({ kind: "fail", error: "The Bluetooth piano listener stopped." });
     });
     return await waitForReady();

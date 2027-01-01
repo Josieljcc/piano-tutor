@@ -19,7 +19,7 @@ import {
 
 type Listener = (midi: number, on: boolean) => void;
 
-type MidiSession = {
+type MidiState = {
   status: MidiStatus;
   error: string;
   inputs: { id: string; name: string }[];
@@ -29,12 +29,7 @@ type MidiSession = {
   subscribe: (fn: Listener) => () => void;
 };
 
-type MidiDisplay = {
-  lastMidi: number | null;
-};
-
-const MidiContext = createContext<MidiSession | null>(null);
-const MidiDisplayContext = createContext<MidiDisplay | null>(null);
+const MidiContext = createContext<MidiState | null>(null);
 const RECONNECT_MS = 1500;
 const RECONNECT_MAX_MS = 8000;
 
@@ -43,7 +38,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [inputs, setInputs] = useState<{ id: string; name: string }[]>([]);
   const [selectedId, setSelectedId] = useState("");
-  const [lastMidi, setLastMidi] = useState<number | null>(null);
   const listeners = useRef(new Set<Listener>());
   const sourceRef = useRef<EventSource | null>(null);
   const accessRef = useRef<MIDIAccess | null>(null);
@@ -61,7 +55,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   function emit(midi: number, on: boolean) {
-    if (on) setLastMidi(midi);
     listeners.current.forEach((fn) => fn(midi, on));
   }
 
@@ -73,19 +66,23 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }
 
   function applyStatus() {
+    if (inputsRef.current.length > 0) {
+      setStatus("ready");
+      return;
+    }
     if (!wantedRef.current) {
-      setStatus(inputsRef.current.length > 0 ? "ready" : "idle");
+      setStatus("idle");
       return;
     }
     if (openingRef.current) {
-      setStatus(inputsRef.current.length > 0 ? "ready" : "opening");
+      setStatus("opening");
       return;
     }
     if (reconnectTimer.current != null) {
-      setStatus(inputsRef.current.length > 0 ? "ready" : "reconnecting");
+      setStatus("reconnecting");
       return;
     }
-    setStatus(inputsRef.current.length > 0 ? "ready" : "empty");
+    setStatus("empty");
   }
 
   function scheduleReconnect() {
@@ -111,6 +108,27 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     return nextInputs;
   }
 
+  function bindSelected(id: string) {
+    accessRef.current?.inputs.forEach((item) => {
+      item.onmidimessage = null;
+    });
+    if (!id || id === "ble") return;
+    const input = accessRef.current?.inputs.get(id);
+    if (!input) return;
+    input.onmidimessage = (event) => {
+      const [statusByte, midi, velocity] = event.data ?? [];
+      const command = statusByte & 0xf0;
+      if (command === 0x90 && velocity > 0) emit(midi, true);
+      if (command === 0x80 || (command === 0x90 && velocity === 0)) {
+        emit(midi, false);
+      }
+    };
+  }
+
+  function rememberInput(inputId: string) {
+    writeMidiMemory({ inputId, connected: true });
+  }
+
   function refreshInputs() {
     const nextInputs = listInputs();
     inputsRef.current = nextInputs;
@@ -122,11 +140,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     );
     selectedRef.current = first;
     setSelectedId(first);
-    if (memory.inputId && nextInputs.some((input) => input.id === memory.inputId)) {
-      writeMidiMemory({ inputId: memory.inputId, connected: true });
-    } else if (!memory.inputId && first) {
-      writeMidiMemory({ inputId: first, connected: true });
-    } else if (memory.connected) {
+    bindSelected(first);
+    if (!memory.inputId && first) rememberInput(first);
+    else if (memory.connected) {
       writeMidiMemory({ inputId: memory.inputId, connected: true });
     }
     applyStatus();
@@ -150,9 +166,10 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function dropBluetooth(source?: EventSource) {
-    source?.close();
-    if (!source || sourceRef.current === source) sourceRef.current = null;
+  function loseBluetooth(source?: EventSource) {
+    if (source && sourceRef.current !== source) return;
+    sourceRef.current?.close();
+    sourceRef.current = null;
     bleNameRef.current = "";
     refreshInputs();
     scheduleReconnect();
@@ -179,7 +196,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
           };
           if (data.kind === "fail") {
             if (data.error) setError(data.error);
-            dropBluetooth(source);
+            loseBluetooth(source);
             return;
           }
           if (
@@ -191,7 +208,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
           }
         };
         source.onerror = () => {
-          dropBluetooth(source);
+          loseBluetooth(source);
         };
         sourceRef.current = source;
         setError("");
@@ -200,16 +217,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
         refreshInputs();
         return;
       }
-      bleNameRef.current = "";
       if (body.error) setError(body.error);
-      refreshInputs();
-      scheduleReconnect();
+      loseBluetooth();
     } catch {
       if (!wantedRef.current) return;
-      bleNameRef.current = "";
       setError("Could not open the Bluetooth piano.");
-      refreshInputs();
-      scheduleReconnect();
+      loseBluetooth();
     } finally {
       openingRef.current = false;
       applyStatus();
@@ -228,26 +241,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   function select(id: string) {
     selectedRef.current = id;
     setSelectedId(id);
-    writeMidiMemory({ inputId: id, connected: true });
-    const input = accessRef.current?.inputs.get(id);
-    accessRef.current?.inputs.forEach((item) => {
-      item.onmidimessage = null;
-    });
-    if (input) {
-      input.onmidimessage = (event) => {
-        const [statusByte, midi, velocity] = event.data ?? [];
-        const command = statusByte & 0xf0;
-        if (command === 0x90 && velocity > 0) emit(midi, true);
-        if (command === 0x80 || (command === 0x90 && velocity === 0)) {
-          emit(midi, false);
-        }
-      };
-    }
+    rememberInput(id);
+    bindSelected(id);
   }
-
-  useEffect(() => {
-    if (selectedId && selectedId !== "ble") select(selectedId);
-  }, [selectedId]);
 
   useEffect(() => {
     if (readMidiMemory().connected) void connect();
@@ -258,7 +254,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const session = useMemo<MidiSession>(
+  const value = useMemo<MidiState>(
     () => ({
       status,
       error,
@@ -270,25 +266,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     }),
     [status, error, inputs, selectedId, subscribe],
   );
-  const display = useMemo<MidiDisplay>(() => ({ lastMidi }), [lastMidi]);
 
-  return (
-    <MidiContext.Provider value={session}>
-      <MidiDisplayContext.Provider value={display}>
-        {children}
-      </MidiDisplayContext.Provider>
-    </MidiContext.Provider>
-  );
+  return <MidiContext.Provider value={value}>{children}</MidiContext.Provider>;
 }
 
-export function useMidi(): MidiSession {
+export function useMidi(): MidiState {
   const value = useContext(MidiContext);
-  if (!value) throw new Error("MidiProvider missing");
-  return value;
-}
-
-export function useMidiDisplay(): MidiDisplay {
-  const value = useContext(MidiDisplayContext);
   if (!value) throw new Error("MidiProvider missing");
   return value;
 }
