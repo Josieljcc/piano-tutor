@@ -5,18 +5,13 @@ describe("tutor prompt", () => {
   it("puts judge facts, missed notes, and allowed tasks in the brief", () => {
     const brief = tutorFactBrief({
       attempt: {
-        id: "middle-c",
         kind: "lesson",
+        title: "Middle C",
         results: ["correct", "wrong", "wrong", "correct"],
         score: 0.5,
         passed: false,
         expected: [60, 60, 60, 60],
       },
-      title: "Middle C",
-      weak: [
-        { name: "Middle C", status: "wrong" },
-        { name: "Middle C", status: "wrong" },
-      ],
       nextOpen: "Hands together · phrase 1",
       tasks: [{ kind: "pitch_drill", midi: 60 }],
     });
@@ -34,8 +29,8 @@ describe("tutor prompt", () => {
   it("names the judged bar range and tempo for a slice loop", () => {
     const brief = tutorFactBrief({
       attempt: {
-        id: "ode-rh-1",
         kind: "slice",
+        title: "Right hand · phrase 1",
         results: ["wrong", "late", "correct", "correct"],
         score: 0.5,
         passed: false,
@@ -44,11 +39,6 @@ describe("tutor prompt", () => {
         toBar: 2,
         tempoBpm: 52,
       },
-      title: "Right hand · phrase 1",
-      weak: [
-        { name: "G4", status: "wrong" },
-        { name: "F4", status: "late" },
-      ],
       nextOpen: "Hands together · phrase 1",
       tasks: [
         {

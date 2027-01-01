@@ -1,7 +1,18 @@
 import { noteName } from "../../lib/notes";
 import type { Status } from "../judge/rules";
-import type { LastAttempt } from "../store";
 import type { ProposedTask } from "./schema";
+
+export type TutorBriefAttempt = {
+  kind: "lesson" | "slice";
+  title: string;
+  results: Status[];
+  score: number;
+  passed: boolean;
+  expected: number[];
+  fromBar?: number;
+  toBar?: number;
+  tempoBpm?: number;
+};
 
 export function tutorSystemPrompt(): string {
   return [
@@ -28,9 +39,7 @@ export function tutorSpeakNow(): string {
 }
 
 export function tutorFactBrief(input: {
-  attempt: LastAttempt | null;
-  title: string;
-  weak: { name: string; status: Status }[];
+  attempt: TutorBriefAttempt | null;
   nextOpen: string | null;
   tasks: ProposedTask[];
 }): string {
@@ -42,16 +51,19 @@ export function tutorFactBrief(input: {
     const status = attempt.results[index];
     return `${index + 1}. ${noteName(midi)}: ${status}`;
   });
-  const missed =
-    input.weak.length === 0
-      ? "none"
-      : input.weak.map((item) => `${item.name} ${item.status}`).join("; ");
+  const missed = attempt.expected
+    .flatMap((midi, index) => {
+      const status = attempt.results[index];
+      if (status == null || status === "correct") return [];
+      return [`${noteName(midi)} ${status}`];
+    })
+    .join("; ");
   const tasks =
     input.tasks.length === 0
       ? "none"
       : input.tasks.map((task) => JSON.stringify(task)).join("\n");
   const lines = [
-    `${input.title} ${attempt.kind}`,
+    `${attempt.title} ${attempt.kind}`,
     `Passed: ${attempt.passed ? "yes" : "no"}`,
     `Score: ${Math.round(attempt.score * 100)} percent on time`,
   ];
@@ -64,7 +76,7 @@ export function tutorFactBrief(input: {
   lines.push(
     "Notes:",
     ...notes,
-    `Missed: ${missed}`,
+    `Missed: ${missed.length === 0 ? "none" : missed}`,
     `Next open work: ${input.nextOpen ?? "none"}`,
     `Allowed tasks: ${tasks}`,
     "Copy one allowed task object into propose_task, including every field.",

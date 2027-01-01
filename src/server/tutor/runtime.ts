@@ -1,17 +1,11 @@
-import { lessonById, sliceById } from "../content";
+import { lessonById, sliceBarCount, sliceById } from "../content";
 import type { LastAttempt } from "../store";
 import { nextOpenTitle } from "../unlock";
 import { mockTutorReply } from "./mock";
-import { tutorFactBrief } from "./prompt";
+import { tutorFactBrief, type TutorBriefAttempt } from "./prompt";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
-import {
-  getLastAttempt,
-  getProgress,
-  getWeakSpots,
-  listAllowedTasks,
-  runTutorTool,
-} from "./tools";
+import { getLastAttempt, getProgress, listAllowedTasks } from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -51,12 +45,29 @@ export function currentTutorBrief(): string {
   const attempt = getLastAttempt();
   const progress = getProgress();
   return tutorFactBrief({
-    attempt,
-    title: attempt ? attemptTitle(attempt) : "",
-    weak: getWeakSpots(),
+    attempt: attempt ? briefAttempt(attempt) : null,
     nextOpen: nextOpenTitle(progress.lessons, progress.slices),
     tasks: listAllowedTasks(),
   });
+}
+
+function briefAttempt(attempt: LastAttempt): TutorBriefAttempt {
+  const slice = attempt.kind === "slice" ? sliceById(attempt.id) : undefined;
+  const bars = slice ? sliceBarCount(slice) : undefined;
+  return {
+    kind: attempt.kind,
+    title: attemptTitle(attempt),
+    results: attempt.results,
+    score: attempt.score,
+    passed: attempt.passed,
+    expected: attempt.expected,
+    fromBar: attempt.kind === "slice" ? (attempt.fromBar ?? 1) : attempt.fromBar,
+    toBar:
+      attempt.kind === "slice"
+        ? (attempt.toBar ?? attempt.fromBar ?? bars)
+        : attempt.toBar,
+    tempoBpm: attempt.tempoBpm,
+  };
 }
 
 function attemptTitle(attempt: LastAttempt): string {
@@ -67,11 +78,13 @@ function attemptTitle(attempt: LastAttempt): string {
 }
 
 async function liveTutor(model: string): Promise<TutorReply> {
+  const tasks = listAllowedTasks();
   const parsed = await runTutorLoop(
     (messages) => complete(model, messages),
     currentTutorBrief(),
+    tasks[0] ?? null,
   );
-  const last = runTutorTool("get_last_attempt", {}) as { id?: string } | null;
+  const last = getLastAttempt();
   return {
     available: true,
     speech: parsed.speech,
