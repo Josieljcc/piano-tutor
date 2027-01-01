@@ -22,6 +22,7 @@ export function MidiBar() {
           ))}
         </select>
       ) : null}
+      {midi.lastNote ? <span>Last note: {midi.lastNote}</span> : null}
       {midi.error ? <span className="error">{midi.error}</span> : null}
     </div>
   );
