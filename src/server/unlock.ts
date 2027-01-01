@@ -99,7 +99,45 @@ export function sliceLockReason(
   );
 }
 
-export function passedMap(
+export function practiceCatalog(
+  progress: Record<string, PracticeStats>,
+): PracticeCatalog {
+  const lessonsDone = passedIds(
+    LESSONS.map((lesson) => lesson.id),
+    progress,
+  );
+  const slicesDone = passedIds(
+    SLICES.map((slice) => slice.id),
+    progress,
+  );
+  const lessons = LESSONS.map((lesson) =>
+    practiceItem(
+      lesson,
+      lessonOpen(lesson, lessonsDone),
+      Boolean(lessonsDone[lesson.id]),
+      progress,
+      lessonLockReason(lesson, lessonsDone),
+    ),
+  );
+  const slices = SLICES.map((slice) =>
+    practiceItem(
+      slice,
+      sliceOpen(slice, lessonsDone, slicesDone),
+      Boolean(slicesDone[slice.id]),
+      progress,
+      sliceLockReason(slice, lessonsDone, slicesDone),
+    ),
+  );
+  const next = nextOpenItem(lessons, slices);
+  return {
+    nextWork: next?.title ?? null,
+    nextWorkId: next?.id ?? null,
+    lessons,
+    slices,
+  };
+}
+
+function passedIds(
   ids: string[],
   progress: Record<string, { passed: boolean }>,
 ): Record<string, boolean> {
@@ -108,51 +146,6 @@ export function passedMap(
     if (progress[id]?.passed) out[id] = true;
   }
   return out;
-}
-
-export function practiceCatalog(
-  progress: Record<string, PracticeStats>,
-): PracticeCatalog {
-  const lessonsDone = passedMap(
-    LESSONS.map((lesson) => lesson.id),
-    progress,
-  );
-  const slicesDone = passedMap(
-    SLICES.map((slice) => slice.id),
-    progress,
-  );
-  const lessons = LESSONS.map((lesson) => {
-    const missing = lessonMissingIds(lesson, lessonsDone);
-    return practiceItem(
-      lesson,
-      missing.length === 0,
-      Boolean(lessonsDone[lesson.id]),
-      progress,
-      lockSentence(missing.map((id) => lessonById(id)?.title ?? id)),
-    );
-  });
-  const slices = SLICES.map((slice) => {
-    const passed = Boolean(slicesDone[slice.id]);
-    const missing = passed
-      ? []
-      : sliceMissingIds(slice, lessonsDone, slicesDone);
-    return practiceItem(
-      slice,
-      passed || missing.length === 0,
-      passed,
-      progress,
-      lockSentence(
-        missing.map((id) => lessonById(id)?.title ?? sliceById(id)?.title ?? id),
-      ),
-    );
-  });
-  const next = nextOpenItem(lessons, slices);
-  return {
-    nextWork: next?.title ?? null,
-    nextWorkId: next?.id ?? null,
-    lessons,
-    slices,
-  };
 }
 
 function lessonMissingIds(
