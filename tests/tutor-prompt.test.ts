@@ -14,8 +14,8 @@ describe("tutor prompt", () => {
       },
       title: "Middle C",
       weak: [
-        { midi: 60, name: "Middle C", status: "wrong" },
-        { midi: 60, name: "Middle C", status: "wrong" },
+        { name: "Middle C", status: "wrong" },
+        { name: "Middle C", status: "wrong" },
       ],
       nextOpen: "Hands together · phrase 1",
       tasks: [{ kind: "pitch_drill", midi: 60 }],
@@ -46,8 +46,8 @@ describe("tutor prompt", () => {
       },
       title: "Right hand · phrase 1",
       weak: [
-        { midi: 67, name: "G4", status: "wrong" },
-        { midi: 65, name: "F4", status: "late" },
+        { name: "G4", status: "wrong" },
+        { name: "F4", status: "late" },
       ],
       nextOpen: "Hands together · phrase 1",
       tasks: [

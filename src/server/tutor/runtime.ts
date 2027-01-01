@@ -1,8 +1,17 @@
+import { lessonById, sliceById } from "../content";
+import type { LastAttempt } from "../store";
+import { nextOpenTitle } from "../unlock";
 import { mockTutorReply } from "./mock";
-import { currentTutorBrief } from "./prompt";
+import { tutorFactBrief } from "./prompt";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
-import { runTutorTool } from "./tools";
+import {
+  getLastAttempt,
+  getProgress,
+  getWeakSpots,
+  listAllowedTasks,
+  runTutorTool,
+} from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -36,6 +45,25 @@ async function pickModel(): Promise<string | null> {
     ids.find((id) => /(^|[^0-9])4b/i.test(id) && !/embed/i.test(id) && !/laya/i.test(id)) ??
     null
   );
+}
+
+export function currentTutorBrief(): string {
+  const attempt = getLastAttempt();
+  const progress = getProgress();
+  return tutorFactBrief({
+    attempt,
+    title: attempt ? attemptTitle(attempt) : "",
+    weak: getWeakSpots(),
+    nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+    tasks: listAllowedTasks(),
+  });
+}
+
+function attemptTitle(attempt: LastAttempt): string {
+  if (attempt.kind === "lesson") {
+    return lessonById(attempt.id)?.title ?? attempt.id;
+  }
+  return sliceById(attempt.id)?.title ?? attempt.id;
 }
 
 async function liveTutor(model: string): Promise<TutorReply> {

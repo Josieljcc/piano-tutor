@@ -1,9 +1,16 @@
 import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
+import type { Status } from "../judge/rules";
 import { completedMap, readLastAttempt } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
 import { slowerTempo, weakestBarLoop } from "./drills";
 import { parseProposedTask, type ProposedTask } from "./schema";
+
+export type WeakSpot = {
+  midi: number;
+  name: string;
+  status: Status;
+};
 
 export const TUTOR_TOOLS = [
   "get_last_attempt",
@@ -17,16 +24,14 @@ export function getLastAttempt() {
   return readLastAttempt();
 }
 
-export function getWeakSpots() {
+export function getWeakSpots(): WeakSpot[] {
   const attempt = readLastAttempt();
   if (!attempt) return [];
-  return attempt.results
-    .map((status, index) => ({
-      midi: attempt.expected[index],
-      name: noteName(attempt.expected[index] ?? 0),
-      status,
-    }))
-    .filter((item) => item.status !== "correct");
+  return attempt.results.flatMap((status, index) => {
+    const midi = attempt.expected[index];
+    if (midi == null || status === "correct") return [];
+    return [{ midi, name: noteName(midi), status }];
+  });
 }
 
 export function getProgress() {

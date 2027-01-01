@@ -1,21 +1,7 @@
-import { lessonById, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
-import type { LastAttempt } from "../store";
 import type { Status } from "../judge/rules";
-import { nextOpenTitle } from "../unlock";
+import type { LastAttempt } from "../store";
 import type { ProposedTask } from "./schema";
-import {
-  getLastAttempt,
-  getProgress,
-  getWeakSpots,
-  listAllowedTasks,
-} from "./tools";
-
-export type TutorWeakSpot = {
-  midi: number;
-  name: string;
-  status: Status;
-};
 
 export function tutorSystemPrompt(): string {
   return [
@@ -43,12 +29,12 @@ export function tutorSpeakNow(): string {
 
 export function tutorFactBrief(input: {
   attempt: LastAttempt | null;
-  title: string | null;
-  weak: TutorWeakSpot[];
+  title: string;
+  weak: { name: string; status: Status }[];
   nextOpen: string | null;
   tasks: ProposedTask[];
 }): string {
-  if (!input.attempt || !input.title) {
+  if (!input.attempt) {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }
   const attempt = input.attempt;
@@ -84,25 +70,4 @@ export function tutorFactBrief(input: {
     "Copy one allowed task object into propose_task, including every field.",
   );
   return lines.join("\n");
-}
-
-export function currentTutorBrief(): string {
-  const attempt = getLastAttempt();
-  const progress = getProgress();
-  return tutorFactBrief({
-    attempt,
-    title: attempt ? attemptTitle(attempt) : null,
-    weak: getWeakSpots().flatMap((item) =>
-      item.midi == null
-        ? []
-        : [{ midi: item.midi, name: item.name, status: item.status }],
-    ),
-    nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-    tasks: listAllowedTasks(),
-  });
-}
-
-function attemptTitle(attempt: LastAttempt): string | null {
-  if (attempt.kind === "lesson") return lessonById(attempt.id)?.title ?? null;
-  return sliceById(attempt.id)?.title ?? null;
 }
