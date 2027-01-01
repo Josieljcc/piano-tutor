@@ -1,78 +1,40 @@
-import { lessonById, sliceBarCount, sliceById } from "../content";
-import type { LastAttempt } from "../store";
 import { nextOpenTitle } from "../unlock";
-import { judgedNotes } from "./judged";
-import { tutorFactBrief, type TutorBriefAttempt } from "./prompt";
+import { readTutorAttempt } from "./judged";
+import { tutorFactBrief } from "./prompt";
 import type { ProposedTask } from "./schema";
 import { getProgress, listAllowedTasks } from "./tools";
-import { readLastAttempt } from "../store";
 
 export function currentTutorContext(): {
   brief: string;
   attemptId: string | null;
   fallbackTask: ProposedTask | null;
 } {
-  const attempt = readLastAttempt();
+  const read = readTutorAttempt();
   const progress = getProgress();
-  const tasks = listAllowedTasks();
-  if (!attempt) {
+  const nextOpen = nextOpenTitle(progress.lessons, progress.slices);
+  if (read.state === "missing") {
     return {
-      brief: tutorFactBrief({
-        attempt: null,
-        nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-        tasks,
-      }),
+      brief: tutorFactBrief({ state: "missing" }),
       attemptId: null,
-      fallbackTask: tasks[0] ?? null,
-    };
-  }
-  const mapped = briefAttempt(attempt);
-  if (!mapped) {
-    return {
-      brief: tutorFactBrief({
-        attempt: null,
-        nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-        tasks: [],
-        unreadable: true,
-      }),
-      attemptId: attempt.id,
       fallbackTask: null,
     };
   }
+  if (read.state === "unreadable") {
+    return {
+      brief: tutorFactBrief({ state: "unreadable" }),
+      attemptId: read.id,
+      fallbackTask: null,
+    };
+  }
+  const tasks = listAllowedTasks();
   return {
     brief: tutorFactBrief({
-      attempt: mapped,
-      nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+      state: "judged",
+      attempt: read.attempt,
+      nextOpen,
       tasks,
     }),
-    attemptId: attempt.id,
+    attemptId: read.attempt.id,
     fallbackTask: tasks[0] ?? null,
   };
-}
-
-function briefAttempt(attempt: LastAttempt): TutorBriefAttempt | null {
-  const notes = judgedNotes(attempt);
-  if (!notes) return null;
-  const slice = attempt.kind === "slice" ? sliceById(attempt.id) : undefined;
-  const bars = slice ? sliceBarCount(slice) : undefined;
-  return {
-    kind: attempt.kind,
-    title: attemptTitle(attempt),
-    notes,
-    score: attempt.score,
-    passed: attempt.passed,
-    fromBar: attempt.kind === "slice" ? (attempt.fromBar ?? 1) : undefined,
-    toBar:
-      attempt.kind === "slice"
-        ? (attempt.toBar ?? attempt.fromBar ?? bars)
-        : undefined,
-    tempoBpm: attempt.tempoBpm,
-  };
-}
-
-function attemptTitle(attempt: LastAttempt): string {
-  if (attempt.kind === "lesson") {
-    return lessonById(attempt.id)?.title ?? attempt.id;
-  }
-  return sliceById(attempt.id)?.title ?? attempt.id;
 }

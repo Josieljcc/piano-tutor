@@ -1,7 +1,7 @@
-import { lessonById, rangedSlice, sliceById } from "../content";
+import { lessonById, rangedSlice, sliceBarCount, sliceById } from "../content";
 import { noteName } from "../../lib/notes";
 import type { Status } from "../judge/rules";
-import type { LastAttempt } from "../store";
+import { readLastAttempt, type LastAttempt } from "../store";
 
 export type JudgedNote = {
   midi: number;
@@ -9,6 +9,57 @@ export type JudgedNote = {
   startBeat: number;
   status: Status;
 };
+
+export type TutorAttempt = {
+  id: string;
+  kind: "lesson" | "slice";
+  title: string;
+  score: number;
+  passed: boolean;
+  notes: JudgedNote[];
+  fromBar?: number;
+  toBar?: number;
+  tempoBpm?: number;
+};
+
+export type TutorAttemptRead =
+  | { state: "missing" }
+  | { state: "unreadable"; id: string }
+  | { state: "judged"; attempt: TutorAttempt };
+
+export function readTutorAttempt(): TutorAttemptRead {
+  const stored = readLastAttempt();
+  if (!stored) return { state: "missing" };
+  const notes = judgedNotes(stored);
+  if (!notes) return { state: "unreadable", id: stored.id };
+  return { state: "judged", attempt: tutorAttempt(stored, notes) };
+}
+
+function tutorAttempt(stored: LastAttempt, notes: JudgedNote[]): TutorAttempt {
+  const slice = stored.kind === "slice" ? sliceById(stored.id) : undefined;
+  const bars = slice ? sliceBarCount(slice) : undefined;
+  return {
+    id: stored.id,
+    kind: stored.kind,
+    title: attemptTitle(stored),
+    score: stored.score,
+    passed: stored.passed,
+    notes,
+    fromBar: stored.kind === "slice" ? (stored.fromBar ?? 1) : undefined,
+    toBar:
+      stored.kind === "slice"
+        ? (stored.toBar ?? stored.fromBar ?? bars)
+        : undefined,
+    tempoBpm: stored.tempoBpm,
+  };
+}
+
+function attemptTitle(stored: LastAttempt): string {
+  if (stored.kind === "lesson") {
+    return lessonById(stored.id)?.title ?? stored.id;
+  }
+  return sliceById(stored.id)?.title ?? stored.id;
+}
 
 export function judgedNotes(attempt: LastAttempt): JudgedNote[] | null {
   if (attempt.expected.length !== attempt.results.length) return null;

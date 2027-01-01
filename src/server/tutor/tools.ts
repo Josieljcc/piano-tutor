@@ -2,7 +2,7 @@ import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../conten
 import type { Status } from "../judge/rules";
 import { completedMap, readLastAttempt } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
-import { judgedNotes, type JudgedNote } from "./judged";
+import { readTutorAttempt, type TutorAttempt } from "./judged";
 import { slowerTempo, weakestBarLoop } from "./drills";
 import { parseProposedTask, type ProposedTask } from "./schema";
 
@@ -20,40 +20,15 @@ export const TUTOR_TOOLS = [
   "propose_task",
 ] as const;
 
-export type TutorLastAttempt = {
-  id: string;
-  kind: "lesson" | "slice";
-  score: number;
-  passed: boolean;
-  fromBar?: number;
-  toBar?: number;
-  tempoBpm?: number;
-  notes: JudgedNote[];
-};
-
-export function getLastAttempt(): TutorLastAttempt | null {
-  const attempt = readLastAttempt();
-  if (!attempt) return null;
-  const notes = judgedNotes(attempt);
-  if (!notes) return null;
-  return {
-    id: attempt.id,
-    kind: attempt.kind,
-    score: attempt.score,
-    passed: attempt.passed,
-    fromBar: attempt.fromBar,
-    toBar: attempt.toBar,
-    tempoBpm: attempt.tempoBpm,
-    notes,
-  };
+export function getLastAttempt(): TutorAttempt | null {
+  const read = readTutorAttempt();
+  return read.state === "judged" ? read.attempt : null;
 }
 
 export function getWeakSpots(): WeakSpot[] {
-  const attempt = readLastAttempt();
-  if (!attempt) return [];
-  const notes = judgedNotes(attempt);
-  if (!notes) return [];
-  return notes
+  const read = readTutorAttempt();
+  if (read.state !== "judged") return [];
+  return read.attempt.notes
     .filter((note) => note.status !== "correct")
     .map((note) => ({
       midi: note.midi,
@@ -81,8 +56,9 @@ export function getProgress() {
 }
 
 export function listAllowedTasks(): ProposedTask[] {
+  const read = readTutorAttempt();
+  if (read.state !== "judged") return [];
   const attempt = readLastAttempt();
-  if (attempt && !judgedNotes(attempt)) return [];
   const weak = getWeakSpots()[0];
   const tasks: ProposedTask[] = [];
   if (weak?.midi) tasks.push({ kind: "pitch_drill", midi: weak.midi });
@@ -124,6 +100,9 @@ export function listAllowedTasks(): ProposedTask[] {
 export function proposeTask(value: unknown): ProposedTask | { error: string } {
   const task = parseProposedTask(value);
   if (!task) return { error: "Task rejected. Use a closed template." };
+  if (readTutorAttempt().state === "unreadable") {
+    return { error: "The last judged attempt could not be read." };
+  }
   if (task.kind === "bar_loop") {
     const slice = sliceById(task.sliceId);
     if (!slice || !openSlice(slice.id) || task.toBar > sliceBarCount(slice)) {

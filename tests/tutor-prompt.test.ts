@@ -5,7 +5,9 @@ import { tutorFactBrief, tutorSpeakNow, tutorSystemPrompt } from "../src/server/
 describe("tutor prompt", () => {
   it("puts judge facts, missed notes, and allowed tasks in the brief", () => {
     const brief = tutorFactBrief({
+      state: "judged",
       attempt: {
+        id: "middle-c",
         kind: "lesson",
         title: "Middle C",
         notes: [
@@ -33,7 +35,9 @@ describe("tutor prompt", () => {
 
   it("names the judged bar range and tempo for a slice loop", () => {
     const brief = tutorFactBrief({
+      state: "judged",
       attempt: {
+        id: "ode-rh-1",
         kind: "slice",
         title: "Right hand · phrase 1",
         notes: [
@@ -99,6 +103,15 @@ describe("tutor prompt", () => {
       "D4",
     ]);
     expect(notes?.[1]).toMatchObject({ name: "C3", status: "late" });
+  });
+
+  it("keeps missing and unreadable attempts as different briefs", () => {
+    expect(tutorFactBrief({ state: "missing" })).toContain(
+      "No judged attempt is saved yet",
+    );
+    expect(tutorFactBrief({ state: "unreadable" })).toContain(
+      "could not be read",
+    );
   });
 
   it("tells the model the player already saw the marks and forbids fingering", () => {

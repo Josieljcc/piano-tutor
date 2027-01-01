@@ -1,16 +1,5 @@
 import type { ProposedTask } from "./schema";
-import type { JudgedNote } from "./judged";
-
-export type TutorBriefAttempt = {
-  kind: "lesson" | "slice";
-  title: string;
-  notes: JudgedNote[];
-  score: number;
-  passed: boolean;
-  fromBar?: number;
-  toBar?: number;
-  tempoBpm?: number;
-};
+import type { TutorAttempt } from "./judged";
 
 export function tutorSystemPrompt(): string {
   return [
@@ -36,16 +25,21 @@ export function tutorSpeakNow(): string {
   ].join(" ");
 }
 
-export function tutorFactBrief(input: {
-  attempt: TutorBriefAttempt | null;
-  nextOpen: string | null;
-  tasks: ProposedTask[];
-  unreadable?: boolean;
-}): string {
-  if (input.unreadable) {
+export function tutorFactBrief(
+  input:
+    | { state: "missing" }
+    | { state: "unreadable" }
+    | {
+        state: "judged";
+        attempt: TutorAttempt;
+        nextOpen: string | null;
+        tasks: ProposedTask[];
+      },
+): string {
+  if (input.state === "unreadable") {
     return "The last judged attempt could not be read. Ask the player to play the phrase again.";
   }
-  if (!input.attempt) {
+  if (input.state === "missing") {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }
   const attempt = input.attempt;
