@@ -16,6 +16,14 @@ export function tutorSystemPrompt(): string {
   ].join(" ");
 }
 
+export function tutorUserPrompt(brief: string): string {
+  return [
+    "The phrase is finished. Facts from the judge:",
+    brief,
+    "Propose a task if one is allowed, then speak to the player.",
+  ].join("\n");
+}
+
 export function tutorSpeakNow(): string {
   return [
     "Speak now in two short sentences to the player.",

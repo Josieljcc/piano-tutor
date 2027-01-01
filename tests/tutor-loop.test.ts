@@ -20,6 +20,13 @@ describe("tutor tool loop", () => {
     expect(firstUser).toContain("Facts from the judge:");
     expect(firstUser).toContain("Allowed tasks:");
     expect(firstUser).toContain("Middle C lesson");
+    expect(firstUser).toBe(
+      [
+        "The phrase is finished. Facts from the judge:",
+        BRIEF,
+        "Propose a task if one is allowed, then speak to the player.",
+      ].join("\n"),
+    );
   });
 
   it("exposes only the closed tutor tools", () => {

@@ -1,4 +1,4 @@
-import { tutorSpeakNow, tutorSystemPrompt } from "./prompt";
+import { tutorSpeakNow, tutorSystemPrompt, tutorUserPrompt } from "./prompt";
 import type { ProposedTask } from "./schema";
 import { runTutorTool, TUTOR_TOOLS } from "./tools";
 
@@ -74,7 +74,7 @@ export async function runTutorLoop(
     },
     {
       role: "user",
-      content: `The phrase is finished. Facts from the judge:\n${brief}\nPropose a task if one is allowed, then speak to the player.`,
+      content: tutorUserPrompt(brief),
     },
   ];
   let proposed: ProposedTask | null = null;

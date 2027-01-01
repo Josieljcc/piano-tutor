@@ -1,22 +1,22 @@
-import { rangedSlice, type Slice } from "../content";
+import { sliceBarCount, type Slice } from "../content";
+import type { JudgedNote } from "./judged";
 
 export function weakestBarLoop(
   slice: Slice,
-  attempt: { results: string[]; fromBar?: number; toBar?: number },
+  notes: JudgedNote[],
+  fromBar = 1,
 ): { fromBar: number; toBar: number } | null {
-  const ranged = rangedSlice(slice, attempt.fromBar, attempt.toBar);
-  if (!ranged || ranged.notes.length !== attempt.results.length) return null;
-  const originBar = attempt.fromBar ?? 1;
+  if (notes.length === 0) return null;
+  const lastBar = fromBar + sliceBarCount(slice) - 1;
   const misses = new Map<number, number>();
-  attempt.results.forEach((status, index) => {
-    if (status === "correct") return;
-    const measure = ranged.notes[index]?.measure;
-    if (measure == null) return;
-    const bar = originBar + measure;
+  for (const note of notes) {
+    if (note.status === "correct") continue;
+    const bar = fromBar + note.measure;
+    if (bar < fromBar || bar > lastBar) continue;
     misses.set(bar, (misses.get(bar) ?? 0) + 1);
-  });
+  }
   if (misses.size === 0) return null;
-  let bestBar = originBar;
+  let bestBar = fromBar;
   let bestCount = -1;
   for (const bar of [...misses.keys()].sort((a, b) => a - b)) {
     const count = misses.get(bar) ?? 0;

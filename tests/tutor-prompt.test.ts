@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { judgedNotes } from "../src/server/tutor/judged";
-import { tutorFactBrief, tutorSpeakNow, tutorSystemPrompt } from "../src/server/tutor/prompt";
+import { judgedNotes, parseStoredAttempt } from "../src/server/tutor/judged";
+import {
+  tutorFactBrief,
+  tutorSpeakNow,
+  tutorSystemPrompt,
+  tutorUserPrompt,
+} from "../src/server/tutor/prompt";
 
 describe("tutor prompt", () => {
   it("puts judge facts, missed notes, and allowed tasks in the brief", () => {
@@ -11,10 +16,10 @@ describe("tutor prompt", () => {
         kind: "lesson",
         title: "Middle C",
         notes: [
-          { midi: 60, name: "Middle C", startBeat: 0, status: "correct" },
-          { midi: 60, name: "Middle C", startBeat: 1, status: "wrong" },
-          { midi: 60, name: "Middle C", startBeat: 2, status: "wrong" },
-          { midi: 60, name: "Middle C", startBeat: 3, status: "correct" },
+          { midi: 60, name: "Middle C", startBeat: 0, measure: 0, status: "correct" },
+          { midi: 60, name: "Middle C", startBeat: 1, measure: 0, status: "wrong" },
+          { midi: 60, name: "Middle C", startBeat: 2, measure: 0, status: "wrong" },
+          { midi: 60, name: "Middle C", startBeat: 3, measure: 0, status: "correct" },
         ],
         score: 0.5,
         passed: false,
@@ -41,10 +46,10 @@ describe("tutor prompt", () => {
         kind: "slice",
         title: "Right hand · phrase 1",
         notes: [
-          { midi: 67, name: "G4", startBeat: 0, status: "wrong" },
-          { midi: 65, name: "F4", startBeat: 1, status: "late" },
-          { midi: 64, name: "E4", startBeat: 2, status: "correct" },
-          { midi: 62, name: "D4", startBeat: 3, status: "correct" },
+          { midi: 67, name: "G4", startBeat: 0, measure: 0, status: "wrong" },
+          { midi: 65, name: "F4", startBeat: 1, measure: 0, status: "late" },
+          { midi: 64, name: "E4", startBeat: 2, measure: 0, status: "correct" },
+          { midi: 62, name: "D4", startBeat: 3, measure: 0, status: "correct" },
         ],
         score: 0.5,
         passed: false,
@@ -102,7 +107,22 @@ describe("tutor prompt", () => {
       "E4",
       "D4",
     ]);
-    expect(notes?.[1]).toMatchObject({ name: "C3", status: "late" });
+    expect(notes?.[1]).toMatchObject({ name: "C3", status: "late", measure: 0 });
+  });
+
+  it("treats a corrupt stored payload as unreadable", () => {
+    expect(parseStoredAttempt("{")).toBeNull();
+    expect(parseStoredAttempt({ id: "ode-rh-1" })).toBeNull();
+    expect(
+      parseStoredAttempt({
+        id: "middle-c",
+        kind: "lesson",
+        results: ["correct"],
+        score: 1,
+        passed: true,
+        expected: [60],
+      }),
+    ).toMatchObject({ id: "middle-c", kind: "lesson" });
   });
 
   it("keeps missing and unreadable attempts as different briefs", () => {
@@ -120,5 +140,7 @@ describe("tutor prompt", () => {
     expect(tutorSystemPrompt()).toContain("propose_task");
     expect(tutorSpeakNow()).toContain("propose_task");
     expect(tutorSpeakNow()).not.toContain("Name the judge marks");
+    expect(tutorUserPrompt("Middle C lesson")).toContain("Facts from the judge:");
+    expect(tutorUserPrompt("Middle C lesson")).toContain("Middle C lesson");
   });
 });
