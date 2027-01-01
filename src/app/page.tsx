@@ -1,18 +1,12 @@
 import Link from "next/link";
 import { CatalogRefresh } from "@/components/CatalogRefresh";
-import { catalogProgress } from "@/server/unlock";
-import { completedMap } from "@/server/store";
+import { readProgress } from "@/server/store";
+import { practiceCatalog, type PracticeItem } from "@/server/unlock";
 
 export const dynamic = "force-dynamic";
 
 export default function HomePage() {
-  const catalog = catalogProgress(completedMap("lesson"), completedMap("slice"));
-  const nextLesson = catalog.lessons.find(
-    (lesson) => lesson.open && !lesson.passed,
-  );
-  const nextSlice = nextLesson
-    ? undefined
-    : catalog.slices.find((slice) => slice.open && !slice.passed);
+  const catalog = practiceCatalog(readProgress());
   return (
     <main>
       <CatalogRefresh />
@@ -21,24 +15,18 @@ export default function HomePage() {
         Read the staff, play the piano or the on-screen keyboard, then continue.
         The tutor stays quiet until the phrase ends.
       </p>
+      <p>Next work: {catalog.nextWork ?? "All current work is passed."}</p>
       <section className="panel">
         <h2>Reading</h2>
         <div className="grid cards">
           {catalog.lessons.map((lesson) => (
-            <article
-              className={
-                nextLesson?.id === lesson.id ? "card next" : "card"
-              }
+            <PracticeCard
               key={lesson.id}
-            >
-              <strong>{lesson.title}</strong>
-              <div className="muted">
-                {lesson.passed ? "Passed" : lesson.open ? "Open" : "Locked"}
-              </div>
-              {lesson.open ? (
-                <Link href={`/lesson/${lesson.id}`}>Open lesson</Link>
-              ) : null}
-            </article>
+              item={lesson}
+              next={catalog.nextWorkId === lesson.id}
+              href={`/lesson/${lesson.id}`}
+              action="Open lesson"
+            />
           ))}
         </div>
       </section>
@@ -46,21 +34,44 @@ export default function HomePage() {
         <h2>Ode to Joy</h2>
         <div className="grid cards">
           {catalog.slices.map((slice) => (
-            <article
-              className={nextSlice?.id === slice.id ? "card next" : "card"}
+            <PracticeCard
               key={slice.id}
-            >
-              <strong>{slice.title}</strong>
-              <div className="muted">
-                {slice.passed ? "Passed" : slice.open ? "Open" : "Locked"}
-              </div>
-              {slice.open ? (
-                <Link href={`/slice/${slice.id}`}>Open slice</Link>
-              ) : null}
-            </article>
+              item={slice}
+              next={catalog.nextWorkId === slice.id}
+              href={`/slice/${slice.id}`}
+              action="Open slice"
+            />
           ))}
         </div>
       </section>
     </main>
+  );
+}
+
+function PracticeCard({
+  item,
+  next,
+  href,
+  action,
+}: {
+  item: PracticeItem;
+  next: boolean;
+  href: string;
+  action: string;
+}) {
+  return (
+    <article className={next ? "card next" : "card"}>
+      <strong>{item.title}</strong>
+      <div className="muted">
+        {item.passed ? "Passed" : item.open ? "Open" : "Locked"}
+      </div>
+      <div className="muted">
+        {item.attempts} {item.attempts === 1 ? "attempt" : "attempts"}
+        {" · "}
+        Best {Math.round(item.bestScore * 100)}%
+      </div>
+      {item.lockReason ? <div className="muted">{item.lockReason}</div> : null}
+      {item.open ? <Link href={href}>{action}</Link> : null}
+    </article>
   );
 }

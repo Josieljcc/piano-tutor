@@ -1,10 +1,33 @@
-import { LESSONS, SLICES, type Lesson, type Slice } from "./content";
+import { LESSONS, SLICES, lessonById, sliceById, type Lesson, type Slice } from "./content";
+
+export type PracticeStats = {
+  attempts: number;
+  bestScore: number;
+  passed: boolean;
+};
+
+export type PracticeItem = {
+  id: string;
+  title: string;
+  open: boolean;
+  passed: boolean;
+  attempts: number;
+  bestScore: number;
+  lockReason: string | null;
+};
+
+export type PracticeCatalog = {
+  nextWork: string | null;
+  nextWorkId: string | null;
+  lessons: PracticeItem[];
+  slices: PracticeItem[];
+};
 
 export function lessonOpen(
   lesson: Lesson,
   completed: Record<string, boolean>,
 ): boolean {
-  return lesson.prereq == null || Boolean(completed[lesson.prereq]);
+  return lessonMissingIds(lesson, completed).length === 0;
 }
 
 export function sliceOpen(
@@ -13,8 +36,7 @@ export function sliceOpen(
   slicesDone: Record<string, boolean>,
 ): boolean {
   if (slicesDone[slice.id]) return true;
-  if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) return false;
-  return slice.requiresSlices.every((id) => slicesDone[id]);
+  return sliceMissingIds(slice, lessonsDone, slicesDone).length === 0;
 }
 
 export function catalogProgress(
@@ -39,8 +61,128 @@ export function nextOpenTitle(
   lessons: { title: string; open: boolean; passed: boolean }[],
   slices: { title: string; open: boolean; passed: boolean }[],
 ): string | null {
-  const lesson = lessons.find((item) => item.open && !item.passed);
-  if (lesson) return lesson.title;
-  const slice = slices.find((item) => item.open && !item.passed);
-  return slice?.title ?? null;
+  return nextOpenItem(lessons, slices)?.title ?? null;
+}
+
+export function nextOpenItem<T extends { title: string; open: boolean; passed: boolean }>(
+  lessons: T[],
+  slices: T[],
+): T | null {
+  return (
+    lessons.find((item) => item.open && !item.passed) ??
+    slices.find((item) => item.open && !item.passed) ??
+    null
+  );
+}
+
+export function lessonLockReason(
+  lesson: Lesson,
+  completed: Record<string, boolean>,
+): string | null {
+  if (lessonOpen(lesson, completed)) return null;
+  return lockSentence(
+    lessonMissingIds(lesson, completed).map(
+      (id) => lessonById(id)?.title ?? id,
+    ),
+  );
+}
+
+export function sliceLockReason(
+  slice: Slice,
+  lessonsDone: Record<string, boolean>,
+  slicesDone: Record<string, boolean>,
+): string | null {
+  if (sliceOpen(slice, lessonsDone, slicesDone)) return null;
+  return lockSentence(
+    sliceMissingIds(slice, lessonsDone, slicesDone).map((id) => {
+      return lessonById(id)?.title ?? sliceById(id)?.title ?? id;
+    }),
+  );
+}
+
+export function practiceCatalog(
+  progress: Record<string, PracticeStats>,
+): PracticeCatalog {
+  const lessonsDone = passedIds(
+    LESSONS.map((lesson) => lesson.id),
+    progress,
+  );
+  const slicesDone = passedIds(
+    SLICES.map((slice) => slice.id),
+    progress,
+  );
+  const catalog = catalogProgress(lessonsDone, slicesDone);
+  const lessons = catalog.lessons.map((lesson) =>
+    practiceItem(lesson, progress, lessonLockReason(lesson, lessonsDone)),
+  );
+  const slices = catalog.slices.map((slice) =>
+    practiceItem(
+      slice,
+      progress,
+      sliceLockReason(slice, lessonsDone, slicesDone),
+    ),
+  );
+  const next = nextOpenItem(lessons, slices);
+  return {
+    nextWork: next?.title ?? null,
+    nextWorkId: next?.id ?? null,
+    lessons,
+    slices,
+  };
+}
+
+function passedIds(
+  ids: string[],
+  progress: Record<string, { passed: boolean }>,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const id of ids) {
+    if (progress[id]?.passed) out[id] = true;
+  }
+  return out;
+}
+
+function lessonMissingIds(
+  lesson: Lesson,
+  completed: Record<string, boolean>,
+): string[] {
+  if (lesson.prereq == null || completed[lesson.prereq]) return [];
+  return [lesson.prereq];
+}
+
+function sliceMissingIds(
+  slice: Slice,
+  lessonsDone: Record<string, boolean>,
+  slicesDone: Record<string, boolean>,
+): string[] {
+  const missing: string[] = [];
+  if (slice.requiresLesson && !lessonsDone[slice.requiresLesson]) {
+    missing.push(slice.requiresLesson);
+  }
+  for (const id of slice.requiresSlices) {
+    if (!slicesDone[id]) missing.push(id);
+  }
+  return missing;
+}
+
+function lockSentence(missing: string[]): string | null {
+  if (missing.length === 0) return null;
+  if (missing.length === 1) return `Pass ${missing[0]} first.`;
+  return `Pass ${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]} first.`;
+}
+
+function practiceItem(
+  item: { id: string; title: string; open: boolean; passed: boolean },
+  progress: Record<string, PracticeStats>,
+  lockReason: string | null,
+): PracticeItem {
+  return {
+    id: item.id,
+    title: item.title,
+    open: item.open,
+    passed: item.passed,
+    attempts: progress[item.id]?.attempts ?? 0,
+    bestScore: progress[item.id]?.bestScore ?? 0,
+    lockReason,
+  };
 }

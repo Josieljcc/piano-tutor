@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { catalogProgress } from "@/server/unlock";
-import { completedMap } from "@/server/store";
+import { practiceCatalog } from "@/server/unlock";
+import { readProgress } from "@/server/store";
 import {
   LESSON_CORRECT_MS,
   LESSON_LATE_MS,
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export function GET() {
   return NextResponse.json({
-    ...catalogProgress(completedMap("lesson"), completedMap("slice")),
+    ...practiceCatalog(readProgress()),
     rules: {
       lessonCorrectMs: LESSON_CORRECT_MS,
       lessonLateMs: LESSON_LATE_MS,
