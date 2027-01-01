@@ -1,10 +1,11 @@
 "use client";
 
 import { noteName } from "@/lib/notes";
-import { useMidi } from "./MidiProvider";
+import { useMidi, useMidiDisplay } from "./MidiProvider";
 
 export function MidiBar() {
   const midi = useMidi();
+  const display = useMidiDisplay();
   return (
     <div className="midi-bar">
       <button type="button" onClick={() => void midi.connect()}>
@@ -23,8 +24,8 @@ export function MidiBar() {
           ))}
         </select>
       ) : null}
-      {midi.lastMidi != null ? (
-        <span>Last note: {noteName(midi.lastMidi)}</span>
+      {display.lastMidi != null ? (
+        <span>Last note: {noteName(display.lastMidi)}</span>
       ) : null}
       {midi.error ? <span className="error">{midi.error}</span> : null}
     </div>

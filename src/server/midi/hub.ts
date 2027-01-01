@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,7 +42,16 @@ async function compileListener(): Promise<string> {
   const source = join(process.cwd(), "native", "midi-win", "listen.cs");
   const csPath = join(dir, "listen.cs");
   const exePath = join(dir, "listen.exe");
-  writeFileSync(csPath, readFileSync(source));
+  const sourceText = readFileSync(source);
+  if (
+    existsSync(exePath) &&
+    existsSync(csPath) &&
+    readFileSync(csPath).equals(sourceText) &&
+    statSync(exePath).mtimeMs >= statSync(csPath).mtimeMs
+  ) {
+    return exePath;
+  }
+  writeFileSync(csPath, sourceText);
   const root = process.env.SystemRoot ?? "C:\\Windows";
   const framework = join(root, "Microsoft.NET", "Framework64", "v4.0.30319");
   const args = [
