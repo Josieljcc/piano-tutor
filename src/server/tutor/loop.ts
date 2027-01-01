@@ -66,6 +66,7 @@ const MAX_TURNS = 6;
 export async function runTutorLoop(
   complete: (messages: LoopMessage[]) => Promise<AssistantTurn>,
   brief: string,
+  runTool: (name: string, args: unknown) => unknown = runTutorTool,
 ): Promise<{ speech: string; task: ProposedTask | null }> {
   const messages: LoopMessage[] = [
     {
@@ -88,7 +89,7 @@ export async function runTutorLoop(
         tool_calls: calls,
       });
       for (const call of calls) {
-        const result = runCall(call);
+        const result = runCall(call, runTool);
         if (call.function.name === "propose_task") {
           const accepted = acceptedTask(result);
           if (accepted) proposed = accepted;
@@ -128,11 +129,14 @@ function tool(
   };
 }
 
-function runCall(call: ToolCall): unknown {
+function runCall(
+  call: ToolCall,
+  runTool: (name: string, args: unknown) => unknown,
+): unknown {
   const raw = call.function.arguments.trim();
-  if (!raw) return runTutorTool(call.function.name, {});
+  if (!raw) return runTool(call.function.name, {});
   try {
-    return runTutorTool(call.function.name, JSON.parse(raw) as unknown);
+    return runTool(call.function.name, JSON.parse(raw) as unknown);
   } catch {
     return { error: "Task rejected. Use a closed template." };
   }

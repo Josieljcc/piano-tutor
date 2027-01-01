@@ -1,6 +1,6 @@
 import { completedMap } from "../store";
 import { catalogProgress, nextOpenTitle } from "../unlock";
-import { readTutorAttempt } from "./judged";
+import { readTutorAttempt, type TutorAttemptRead } from "./judged";
 import { tutorFactBrief } from "./prompt";
 import type { ProposedTask } from "./schema";
 import { allowedTasks } from "./tasks";
@@ -9,6 +9,7 @@ export function currentTutorContext(): {
   brief: string;
   attemptId: string | null;
   fallbackTask: ProposedTask | null;
+  read: TutorAttemptRead;
 } {
   const read = readTutorAttempt();
   if (read.state === "missing") {
@@ -16,6 +17,7 @@ export function currentTutorContext(): {
       brief: tutorFactBrief({ state: "missing" }),
       attemptId: null,
       fallbackTask: null,
+      read,
     };
   }
   if (read.state === "unreadable") {
@@ -23,14 +25,13 @@ export function currentTutorContext(): {
       brief: tutorFactBrief({ state: "unreadable" }),
       attemptId: read.id,
       fallbackTask: null,
+      read,
     };
   }
-  const progress = catalogProgress(completedMap("lesson"), completedMap("slice"));
-  const tasks = allowedTasks(
-    read.attempt,
-    completedMap("lesson"),
-    completedMap("slice"),
-  );
+  const lessonsDone = completedMap("lesson");
+  const slicesDone = completedMap("slice");
+  const progress = catalogProgress(lessonsDone, slicesDone);
+  const tasks = allowedTasks(read.attempt, lessonsDone, slicesDone);
   return {
     brief: tutorFactBrief({
       state: "judged",
@@ -40,5 +41,6 @@ export function currentTutorContext(): {
     }),
     attemptId: read.attempt.id,
     fallbackTask: tasks[0] ?? null,
+    read,
   };
 }

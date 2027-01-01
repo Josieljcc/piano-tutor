@@ -2,6 +2,7 @@ import { mockTutorReply } from "./mock";
 import { currentTutorContext } from "./brief";
 import { runTutorLoop, TUTOR_TOOL_DEFS, type AssistantTurn, type LoopMessage } from "./loop";
 import type { TutorReply } from "./schema";
+import { applyTutorTool } from "./tools";
 
 const LM_STUDIO = "http://localhost:1234";
 
@@ -42,6 +43,7 @@ async function liveTutor(model: string): Promise<TutorReply> {
   const parsed = await runTutorLoop(
     (messages) => complete(model, messages),
     context.brief,
+    (name, args) => applyTutorTool(context.read, name, args),
   );
   return {
     available: true,

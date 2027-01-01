@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { saveLastAttempt } from "../src/server/store";
+import { describe, expect, it } from "vitest";
 import { TUTOR_TOOL_DEFS, runTutorLoop } from "../src/server/tutor/loop";
+import { parseProposedTask } from "../src/server/tutor/schema";
 import { TUTOR_TOOLS } from "../src/server/tutor/tools";
 
 const BRIEF = [
@@ -10,25 +10,28 @@ const BRIEF = [
   "Allowed tasks: {\"kind\":\"pitch_drill\",\"midi\":60}",
 ].join("\n");
 
-describe("tutor tool loop", () => {
-  beforeAll(() => {
-    saveLastAttempt({
-      id: "middle-c",
-      kind: "lesson",
-      results: ["correct", "late", "wrong", "correct"],
-      score: 0.5,
-      passed: false,
-      expected: [60, 60, 60, 60],
-    });
-  });
+function fixtureTool(name: string, args: unknown): unknown {
+  if (name === "propose_task") {
+    return (
+      parseProposedTask(args) ?? {
+        error: "Task rejected. Use a closed template.",
+      }
+    );
+  }
+  if ((TUTOR_TOOLS as readonly string[]).includes(name)) {
+    return { state: "judged" };
+  }
+  return { error: "Unknown tool." };
+}
 
+describe("tutor tool loop", () => {
   it("sends the injected judge facts in the first tutor prompt", async () => {
     let firstUser = "";
     await runTutorLoop(async (messages) => {
       const user = messages.find((message) => message.role === "user");
       if (user && "content" in user) firstUser = user.content;
       return { content: "Play the missed notes again. Ready?" };
-    }, BRIEF);
+    }, BRIEF, fixtureTool);
     expect(firstUser).toContain("Facts from the judge:");
     expect(firstUser).toContain("Allowed tasks:");
     expect(firstUser).toContain("Middle C lesson");
@@ -78,6 +81,7 @@ describe("tutor tool loop", () => {
     const reply = await runTutorLoop(
       async () => turns[index++] ?? { content: "" },
       BRIEF,
+      fixtureTool,
     );
     expect(reply.speech).toContain("?");
     expect(reply.task).toEqual({ kind: "pitch_drill", midi: 60 });
@@ -102,6 +106,7 @@ describe("tutor tool loop", () => {
     const reply = await runTutorLoop(
       async () => turns[index++] ?? { content: "" },
       BRIEF,
+      fixtureTool,
     );
     expect(reply.speech).toContain("Ready?");
     expect(reply.task).toBeNull();
@@ -110,12 +115,11 @@ describe("tutor tool loop", () => {
   it("keeps speech that uses the judge facts without a tool call", async () => {
     const reply = await runTutorLoop(async () => ({
       content: "Two Middle C notes were wrong. Try the Middle C drill.",
-    }), BRIEF);
+    }), BRIEF, fixtureTool);
     expect(reply.speech).toBe(
       "Two Middle C notes were wrong. Try the Middle C drill.",
     );
   });
-
 
   it("asks the model to speak after an empty truncated turn", async () => {
     const turns = [
@@ -134,6 +138,7 @@ describe("tutor tool loop", () => {
     const reply = await runTutorLoop(
       async () => turns[index++] ?? { content: "" },
       BRIEF,
+      fixtureTool,
     );
     expect(reply.speech).toBe("Every note was correct. What felt easiest?");
   });
@@ -158,7 +163,7 @@ describe("tutor tool loop", () => {
         seen.push(last.content);
       }
       return turns[index++] ?? { content: "" };
-    }, BRIEF);
+    }, BRIEF, fixtureTool);
     expect(seen.some((text) => text.includes("Unknown tool."))).toBe(true);
   });
 });
