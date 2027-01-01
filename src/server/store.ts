@@ -23,14 +23,20 @@ export type LastAttempt = {
   tempoBpm?: number;
 };
 
-const dbPath = resolve(process.cwd(), "data", "piano-tutor.db");
+function dbPath(): string {
+  return (
+    process.env.PIANO_TUTOR_STORE ??
+    resolve(process.cwd(), "data", "piano-tutor.db")
+  );
+}
 
 let db: DatabaseSync | null = null;
 
 function openDb(): DatabaseSync {
   if (db) return db;
-  mkdirSync(dirname(dbPath), { recursive: true });
-  db = new DatabaseSync(dbPath);
+  const path = dbPath();
+  mkdirSync(dirname(path), { recursive: true });
+  db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS progress (
       id TEXT PRIMARY KEY,

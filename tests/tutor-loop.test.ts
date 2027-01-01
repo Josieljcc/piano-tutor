@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { saveLastAttempt } from "../src/server/store";
 import { TUTOR_TOOL_DEFS, runTutorLoop } from "../src/server/tutor/loop";
 import { TUTOR_TOOLS } from "../src/server/tutor/tools";
 
@@ -10,6 +11,17 @@ const BRIEF = [
 ].join("\n");
 
 describe("tutor tool loop", () => {
+  beforeAll(() => {
+    saveLastAttempt({
+      id: "middle-c",
+      kind: "lesson",
+      results: ["correct", "late", "wrong", "correct"],
+      score: 0.5,
+      passed: false,
+      expected: [60, 60, 60, 60],
+    });
+  });
+
   it("sends the injected judge facts in the first tutor prompt", async () => {
     let firstUser = "";
     await runTutorLoop(async (messages) => {
