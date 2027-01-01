@@ -2,7 +2,7 @@ import { LESSONS, SLICES, lessonById, sliceBarCount, sliceById } from "../conten
 import type { Status } from "../judge/rules";
 import { completedMap, readLastAttempt } from "../store";
 import { catalogProgress, sliceOpen } from "../unlock";
-import { judgedNotes } from "./judged";
+import { judgedNotes, type JudgedNote } from "./judged";
 import { slowerTempo, weakestBarLoop } from "./drills";
 import { parseProposedTask, type ProposedTask } from "./schema";
 
@@ -20,10 +20,22 @@ export const TUTOR_TOOLS = [
   "propose_task",
 ] as const;
 
-export function getLastAttempt() {
+export type TutorLastAttempt = {
+  id: string;
+  kind: "lesson" | "slice";
+  score: number;
+  passed: boolean;
+  fromBar?: number;
+  toBar?: number;
+  tempoBpm?: number;
+  notes: JudgedNote[];
+};
+
+export function getLastAttempt(): TutorLastAttempt | null {
   const attempt = readLastAttempt();
   if (!attempt) return null;
   const notes = judgedNotes(attempt);
+  if (!notes) return null;
   return {
     id: attempt.id,
     kind: attempt.kind,
@@ -32,7 +44,7 @@ export function getLastAttempt() {
     fromBar: attempt.fromBar,
     toBar: attempt.toBar,
     tempoBpm: attempt.tempoBpm,
-    notes: notes ?? [],
+    notes,
   };
 }
 
@@ -70,6 +82,7 @@ export function getProgress() {
 
 export function listAllowedTasks(): ProposedTask[] {
   const attempt = readLastAttempt();
+  if (attempt && !judgedNotes(attempt)) return [];
   const weak = getWeakSpots()[0];
   const tasks: ProposedTask[] = [];
   if (weak?.midi) tasks.push({ kind: "pitch_drill", midi: weak.midi });

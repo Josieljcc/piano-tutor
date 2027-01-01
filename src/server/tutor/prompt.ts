@@ -40,7 +40,11 @@ export function tutorFactBrief(input: {
   attempt: TutorBriefAttempt | null;
   nextOpen: string | null;
   tasks: ProposedTask[];
+  unreadable?: boolean;
 }): string {
+  if (input.unreadable) {
+    return "The last judged attempt could not be read. Ask the player to play the phrase again.";
+  }
   if (!input.attempt) {
     return "No judged attempt is saved yet. Ask the player to finish a lesson or slice.";
   }

@@ -27,21 +27,27 @@ export function currentTutorContext(): {
     };
   }
   const mapped = briefAttempt(attempt);
+  if (!mapped) {
+    return {
+      brief: tutorFactBrief({
+        attempt: null,
+        nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+        tasks: [],
+        unreadable: true,
+      }),
+      attemptId: attempt.id,
+      fallbackTask: null,
+    };
+  }
   return {
-    brief: mapped
-      ? tutorFactBrief({
-          attempt: mapped,
-          nextOpen: nextOpenTitle(progress.lessons, progress.slices),
-          tasks,
-        })
-      : "The last judged attempt could not be read. Ask the player to play the phrase again.",
+    brief: tutorFactBrief({
+      attempt: mapped,
+      nextOpen: nextOpenTitle(progress.lessons, progress.slices),
+      tasks,
+    }),
     attemptId: attempt.id,
     fallbackTask: tasks[0] ?? null,
   };
-}
-
-export function currentTutorBrief(): string {
-  return currentTutorContext().brief;
 }
 
 function briefAttempt(attempt: LastAttempt): TutorBriefAttempt | null {
