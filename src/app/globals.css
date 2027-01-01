@@ -5,6 +5,7 @@
   --text: #e8edf2;
   --muted: #9aa6b2;
   --accent: #7dd3a7;
+  --accent-text: #102016;
   --danger: #e07a7a;
   --line: #2a3138;
   --staff: #f4efe4;
@@ -22,6 +23,7 @@
   --text: #1b1f24;
   --muted: #5c6770;
   --accent: #1f7a4d;
+  --accent-text: #ffffff;
   --danger: #a33b3b;
   --line: #d9d0c1;
   --button: #243038;
@@ -52,10 +54,24 @@ header {
   margin: 12px 0;
 }
 .grid { display: grid; gap: 12px; }
+.grid.cards { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.grid.cards .card { margin: 0; }
+.card.next { outline: 2px solid var(--accent); }
+.room { display: grid; gap: 16px; }
+.room > :is(h1, p) { margin: 0; }
+.room .panel { margin: 0; }
+.transport { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.tempo { display: flex; gap: 8px; align-items: center; }
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 .staff { width: 100%; background: var(--staff); color: var(--staff-ink); border-radius: 8px; }
-.keyboard { position: relative; height: 140px; margin-top: 16px; }
+.keyboard {
+  --white-key: 48px;
+  --black-key: 28px;
+  position: relative;
+  width: min(100%, calc(15 * var(--white-key)));
+  height: 168px;
+}
 .key {
   position: absolute;
   border: 1px solid #333;
@@ -63,8 +79,8 @@ header {
   color: #222;
 }
 .key.white {
-  width: 36px;
-  height: 140px;
+  width: var(--white-key);
+  height: 168px;
   padding: 0 0 8px;
   font-size: 12px;
   line-height: 1;
@@ -73,8 +89,8 @@ header {
   justify-content: center;
 }
 .key.black {
-  width: 22px;
-  height: 88px;
+  width: var(--black-key);
+  height: 104px;
   background: #222;
   z-index: 1;
 }
@@ -91,3 +107,4 @@ button, select {
   border-radius: 8px;
   padding: 8px 12px;
 }
+button.primary { background: var(--accent); color: var(--accent-text); }

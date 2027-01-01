@@ -285,57 +285,69 @@ export function SliceClient({
 
   return (
     <main>
-      <h1>{slice.title}</h1>
-      {playhead != null ? <CountIn beat={playhead} /> : null}
-      <Staff
-        notes={slice.notes}
-        clef={clef}
-        currentIndexes={listenIndexes}
-        playheadBeat={playhead}
-        statuses={staffStatuses}
-      />
-      <label>
-        Tempo
-        <input
-          type="number"
-          min={32}
-          max={140}
-          value={tempo}
-          onChange={(event) => setTempo(clampTempo(Number(event.target.value)))}
+      <section className="room">
+        <h1>{slice.title}</h1>
+        {playhead != null ? <CountIn beat={playhead} /> : null}
+        <Staff
+          notes={slice.notes}
+          clef={clef}
+          currentIndexes={listenIndexes}
+          playheadBeat={playhead}
+          statuses={staffStatuses}
         />
-      </label>
-      <label>
-        <input
-          type="checkbox"
-          checked={audible}
-          onChange={(event) => setAudible(event.target.checked)}
+        <div className="transport">
+          <label className="tempo">
+            Tempo
+            <input
+              type="number"
+              min={32}
+              max={140}
+              value={tempo}
+              onChange={(event) =>
+                setTempo(clampTempo(Number(event.target.value)))
+              }
+            />
+            {clampTempo(tempo)} BPM
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={audible}
+              onChange={(event) => setAudible(event.target.checked)}
+            />
+            Audible metronome
+          </label>
+          <button
+            type="button"
+            onClick={() => {
+              void listen().catch(() => undefined);
+            }}
+            disabled={running}
+          >
+            Listen
+          </button>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void start()}
+            disabled={running}
+          >
+            Start
+          </button>
+        </div>
+        <Keyboard
+          onNote={keys.mouseDown}
+          onRelease={keys.mouseUp}
+          held={keys.held}
+          judged={judgedKeys}
         />
-        Audible metronome
-      </label>
-      <button
-        type="button"
-        onClick={() => {
-          void listen().catch(() => undefined);
-        }}
-        disabled={running}
-      >
-        Listen
-      </button>
-      <button type="button" onClick={() => void start()} disabled={running}>
-        Start
-      </button>
-      <Keyboard
-        onNote={keys.mouseDown}
-        onRelease={keys.mouseUp}
-        held={keys.held}
-        judged={judgedKeys}
-      />
-      {judged ? <PhraseVerdict results={results} /> : null}
-      {saveError ? <p className="error">{saveError}</p> : null}
-      <TutorPanel active={finished && !saveError} />
-      {!running && (results.length === 0 || finished || saveError) ? (
-        <Link href="/">Back to practice</Link>
-      ) : null}
+        {judged ? <PhraseVerdict results={results} /> : null}
+        {saveError ? <p className="error">{saveError}</p> : null}
+        <TutorPanel active={finished && !saveError} />
+        {!running && (results.length === 0 || finished || saveError) ? (
+          <Link href="/">Back to practice</Link>
+        ) : null}
+      </section>
     </main>
   );
 }
