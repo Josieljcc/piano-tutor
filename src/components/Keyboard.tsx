@@ -31,7 +31,7 @@ export function Keyboard({
           midi={midi}
           face={keyFace(midi)}
           className="white"
-          left={index * 48}
+          left={`calc(${index} * var(--white-key))`}
           held={held}
           lit={lit}
           judged={judged}
@@ -48,7 +48,7 @@ export function Keyboard({
               key={midi}
               midi={midi}
               className="black"
-              left={left * 48 - 14}
+              left={`calc(${left} * var(--white-key) - var(--black-key) / 2)`}
               held={held}
               lit={lit}
               judged={judged}
@@ -75,7 +75,7 @@ function Key({
   midi: number;
   face?: string;
   className: "white" | "black";
-  left: number;
+  left: string;
   held: number[];
   lit?: number | null;
   judged: { midi: number; status: Status }[];
@@ -93,7 +93,7 @@ function Key({
     <button
       type="button"
       className={`${keyClass({ midi, held, lit, judged: status })} ${className}`}
-      style={{ left: `${left}px` }}
+      style={{ left }}
       aria-label={noteName(midi)}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
