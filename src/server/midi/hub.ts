@@ -9,14 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { MidiLiveEvent } from "@/lib/midi";
 
-export type MidiLiveEvent = {
-  kind: "ready" | "note" | "fail";
-  name?: string;
-  midi?: number;
-  on?: boolean;
-  error?: string;
-};
+export type { MidiLiveEvent };
 
 type Listener = (event: MidiLiveEvent) => void;
 
@@ -41,7 +36,6 @@ function listenerExePath(): string {
 
 function stopLeftoverListener(): Promise<void> {
   if (reapedLeftover) return Promise.resolve();
-  reapedLeftover = true;
   const exe = listenerExePath().replace(/'/g, "''");
   return new Promise((resolve, reject) => {
     execFile(
@@ -64,7 +58,10 @@ function stopLeftoverListener(): Promise<void> {
       { windowsHide: true },
       (error) => {
         if (error) reject(error);
-        else resolve();
+        else {
+          reapedLeftover = true;
+          resolve();
+        }
       },
     );
   });
@@ -72,6 +69,7 @@ function stopLeftoverListener(): Promise<void> {
 
 function emit(event: MidiLiveEvent): void {
   if (event.kind === "ready") lastReady = event;
+  if (event.kind === "fail") lastReady = null;
   for (const listener of [...listeners, ...waiters]) {
     try {
       listener(event);
@@ -145,14 +143,35 @@ function scheduleReconnect(): void {
   reconnectDelay = Math.min(delay * 2, RECONNECT_MAX_MS);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    void openBluetoothMidi();
+    void ensureBluetoothMidi();
   }, delay);
+}
+
+function releaseListener(
+  spawned: ChildProcess | null,
+  error?: string,
+): void {
+  if (spawned && child !== spawned) return;
+  const wasReady = lastReady != null;
+  if (child) {
+    child.kill();
+    child = null;
+  }
+  lastReady = null;
+  if (error) emit({ kind: "fail", error });
+  else if (wasReady) {
+    emit({
+      kind: "fail",
+      error: "The Bluetooth piano listener stopped.",
+    });
+  }
+  scheduleReconnect();
 }
 
 export function subscribeMidi(listener: Listener): () => void {
   listeners.add(listener);
   if (lastReady) listener(lastReady);
-  void openBluetoothMidi();
+  void ensureBluetoothMidi();
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) clearReconnect();
@@ -166,7 +185,7 @@ function failOpen(error: string): MidiLiveEvent {
   return event;
 }
 
-export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
+async function ensureBluetoothMidi(): Promise<MidiLiveEvent> {
   if (process.platform !== "win32") {
     return failOpen("Bluetooth MIDI on this path exists on Windows.");
   }
@@ -181,14 +200,14 @@ export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
 
 async function openBluetoothListener(): Promise<MidiLiveEvent> {
   if (child && lastReady) return lastReady;
-  if (child) return waitForReady();
+  if (child) return waitForReady(child);
 
   try {
     await stopLeftoverListener();
     const exe = await compileListener();
     const spawned = spawn(exe, [], {
       windowsHide: true,
-      stdio: ["pipe", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "ignore"],
     });
     child = spawned;
     spawned.stdout?.setEncoding("utf8");
@@ -199,27 +218,13 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
       buffer = lines.pop() ?? "";
       for (const line of lines) handleLine(line.trim());
     });
-    const dropChild = (error?: string) => {
-      if (child !== spawned) return;
-      const wasReady = lastReady != null;
-      child = null;
-      lastReady = null;
-      if (error) emit({ kind: "fail", error });
-      else if (wasReady) {
-        emit({
-          kind: "fail",
-          error: "The Bluetooth piano listener stopped.",
-        });
-      }
-      scheduleReconnect();
-    };
     spawned.on("error", () => {
-      dropChild("Could not open the Bluetooth piano.");
+      releaseListener(spawned, "Could not open the Bluetooth piano.");
     });
     spawned.on("exit", () => {
-      dropChild();
+      releaseListener(spawned);
     });
-    const result = await waitForReady();
+    const result = await waitForReady(spawned);
     if (result.kind === "ready") {
       reconnectDelay = RECONNECT_MS;
       clearReconnect();
@@ -261,17 +266,14 @@ function midiFailMessage(line: string): string {
   return line;
 }
 
-function waitForReady(): Promise<MidiLiveEvent> {
+function waitForReady(spawned: ChildProcess): Promise<MidiLiveEvent> {
   if (lastReady) return Promise.resolve(lastReady);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       waiters.delete(onEvent);
       const error =
         "MIDI Piano was not found. Turn the piano on and check Bluetooth pairing.";
-      emit({ kind: "fail", error });
-      child?.kill();
-      child = null;
-      lastReady = null;
+      releaseListener(spawned, error);
       resolve({ kind: "fail", error });
     }, 8000);
     function onEvent(event: MidiLiveEvent) {

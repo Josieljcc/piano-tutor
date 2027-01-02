@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   parseMidiMemory,
   preferredMidiInput,
-  rememberedMidiWrite,
   serializeMidiMemory,
 } from "../src/lib/midi";
 
@@ -31,21 +30,6 @@ describe("MIDI reconnect", () => {
     );
     expect(preferredMidiInput(inputs, "")).toBe("ble");
     expect(preferredMidiInput(inputs, "ble")).toBe("ble");
-  });
-
-  it("remembers Bluetooth after connect and keeps an explicit USB choice", () => {
-    expect(rememberedMidiWrite("", "ble")).toEqual({
-      inputId: "ble",
-      connected: true,
-    });
-    expect(rememberedMidiWrite("", "usb-1")).toEqual({
-      inputId: "",
-      connected: true,
-    });
-    expect(rememberedMidiWrite("usb-1", "ble")).toEqual({
-      inputId: "usb-1",
-      connected: true,
-    });
   });
 
   it("round-trips the remembered MIDI input as one record", () => {

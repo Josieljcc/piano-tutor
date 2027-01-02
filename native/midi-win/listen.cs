@@ -7,6 +7,9 @@ using Windows.Foundation;
 
 class Program
 {
+    static readonly ManualResetEvent Stop = new ManualResetEvent(false);
+    static string deviceId = "";
+
     static T Wait<T>(IAsyncOperation<T> op)
     {
         if (op.Status == AsyncStatus.Completed) return op.GetResults();
@@ -47,11 +50,30 @@ class Program
             Console.WriteLine("fail open");
             return;
         }
+        deviceId = info.Id;
         var handler = new TypedEventHandler<MidiInPort, MidiMessageReceivedEventArgs>(OnMessage);
         var add = typeof(MidiInPort).GetMethod("add_MessageReceived");
         add.Invoke(port, new object[] { handler });
+        var watcher = DeviceInformation.CreateWatcher(sel);
+        watcher.Removed += OnRemoved;
+        watcher.Start();
+        var stdin = new Thread(() =>
+        {
+            Console.In.ReadToEnd();
+            Stop.Set();
+        });
+        stdin.IsBackground = true;
+        stdin.Start();
         Console.WriteLine("ready " + info.Name);
-        Console.In.ReadToEnd();
+        Stop.WaitOne();
+        watcher.Stop();
+    }
+
+    static void OnRemoved(DeviceWatcher sender, DeviceInformationUpdate update)
+    {
+        if (!string.Equals(update.Id, deviceId, StringComparison.OrdinalIgnoreCase)) return;
+        Console.WriteLine("fail none");
+        Stop.Set();
     }
 
     static void OnMessage(MidiInPort sender, MidiMessageReceivedEventArgs e)
@@ -67,9 +89,10 @@ class Program
             else if (off != null)
                 Console.WriteLine("off " + off.Note);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Console.WriteLine("err " + ex.GetType().Name);
+            Console.WriteLine("fail open");
+            Stop.Set();
         }
     }
 }

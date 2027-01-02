@@ -13,8 +13,8 @@ import {
 import {
   preferredMidiInput,
   readMidiMemory,
-  rememberedMidiWrite,
   writeMidiMemory,
+  type MidiLiveEvent,
   type MidiStatus,
 } from "@/lib/midi";
 
@@ -101,6 +101,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
     const next = preferredMidiInput(nextInputs, readMidiMemory().inputId);
+    if (next !== selectedRef.current) releaseBluetoothKeys();
     selectedRef.current = next;
     setSelectedId(next);
     bindSelected(next);
@@ -122,7 +123,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       bindAccess(access);
       refreshInputs();
     } catch {
-      setError("Web MIDI permission was denied.");
+      setError((current) => current || "Web MIDI permission was denied.");
     }
   }
 
@@ -148,19 +149,14 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }
 
   function persistConnection() {
-    writeMidiMemory(
-      rememberedMidiWrite(readMidiMemory().inputId, selectedRef.current),
-    );
+    writeMidiMemory({
+      inputId: readMidiMemory().inputId,
+      connected: true,
+    });
   }
 
   function handleLive(event: MessageEvent<string>) {
-    const data = JSON.parse(event.data) as {
-      kind: string;
-      name?: string;
-      midi?: number;
-      on?: boolean;
-      error?: string;
-    };
+    const data = JSON.parse(event.data) as MidiLiveEvent;
     if (data.kind === "ready" && data.name) {
       bleNameRef.current = data.name;
       setError("");
@@ -197,6 +193,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     source.onerror = () => {
       if (!wantedRef.current || sourceRef.current !== source) return;
       if (source.readyState === EventSource.CLOSED) {
+        releaseBluetoothKeys();
         closeSource();
         clearReopen();
         reopenTimer.current = window.setTimeout(() => {
@@ -216,10 +213,11 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     applyStatus();
     openSource();
     persistConnection();
-    await openAccess();
+    void openAccess();
   }
 
   function select(id: string) {
+    if (id !== selectedRef.current) releaseBluetoothKeys();
     selectedRef.current = id;
     setSelectedId(id);
     writeMidiMemory({ inputId: id, connected: true });

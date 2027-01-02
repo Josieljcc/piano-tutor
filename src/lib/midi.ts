@@ -5,12 +5,15 @@ export type MidiMemory = {
   connected: boolean;
 };
 
-export type MidiStatus =
-  | "idle"
-  | "opening"
-  | "reconnecting"
-  | "ready"
-  | "empty";
+export type MidiStatus = "idle" | "opening" | "reconnecting" | "ready";
+
+export type MidiLiveEvent = {
+  kind: "ready" | "note" | "fail";
+  name?: string;
+  midi?: number;
+  on?: boolean;
+  error?: string;
+};
 
 export function preferredMidiInput(
   inputs: { id: string; name: string }[],
@@ -25,16 +28,6 @@ export function preferredMidiInput(
       input.name.includes("MIDI Piano (Bluetooth MIDI IN)"),
     );
   return bluetooth?.id ?? inputs[0]?.id ?? "";
-}
-
-export function rememberedMidiWrite(
-  rememberedId: string,
-  selectedId: string,
-): MidiMemory {
-  return {
-    inputId: rememberedId || (selectedId === "ble" ? "ble" : ""),
-    connected: true,
-  };
 }
 
 export function parseMidiMemory(raw: string | null): MidiMemory {
