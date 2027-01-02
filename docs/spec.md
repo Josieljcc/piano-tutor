@@ -46,7 +46,7 @@ Left hand, one note per bar: C3 G3 C3 G3 C3 G3 C3 C3.
 
 Two-bar slices follow each phrase: right hand, left hand, then hands together. After phrase 4 comes the full score.
 
-Default tempos: 60 BPM hands apart, 52 BPM hands together, adjustable 32-140.
+Default tempos: 60 BPM hands apart, 52 BPM hands together, adjustable 32-140. Each slice remembers its tempo on this computer.
 
 Each two-bar phrase opens in order: right hand, then left hand, then hands together. The next phrase opens after hands together on the current phrase. Right-hand slices also need the treble-clef lesson. Left-hand slices also need the bass-clef lesson. The full score opens after hands together on phrase 4. Passing never locks a slice again.
 

@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
+import { clampSliceTempo } from "@/lib/sliceTempo";
 import { rangedSlice, sliceById } from "@/server/content";
 import { judgeSlice, type SliceEvent } from "@/server/judge/judge";
 import { passed, score } from "@/server/judge/rules";
@@ -27,7 +28,7 @@ export async function POST(
   if (!judgedSlice) {
     return NextResponse.json({ error: "Invalid bar range" }, { status: 400 });
   }
-  const tempo = Math.min(140, Math.max(32, parsed.tempoBpm ?? slice.tempoBpm));
+  const tempo = clampSliceTempo(parsed.tempoBpm ?? slice.tempoBpm);
   const results = judgeSlice(
     judgedSlice.notes.map((note) => ({ midi: note.midi, startBeat: note.startBeat })),
     parsed.events,
