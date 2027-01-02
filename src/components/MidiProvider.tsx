@@ -42,7 +42,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   const accessRef = useRef<MIDIAccess | null>(null);
   const selectedRef = useRef("");
   const wantedRef = useRef(false);
-  const bleNameRef = useRef("");
+  const bleLinkRef = useRef<{ state: "down" | "connecting" | "live"; name: string }>({
+    state: "down",
+    name: "",
+  });
+  const bleErrorRef = useRef("");
+  const usbDeniedRef = useRef(false);
   const inputsRef = useRef<{ id: string; name: string }[]>([]);
   const heldUsb = useRef(new Set<number>());
   const heldBle = useRef(new Set<number>());
@@ -69,8 +74,31 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     emit(midi, on);
   }
 
+  function bluetoothListed() {
+    return bleLinkRef.current.state !== "down" && Boolean(bleLinkRef.current.name);
+  }
+
+  function streamOpen() {
+    return sourceRef.current?.readyState === EventSource.OPEN;
+  }
+
+  function applyError() {
+    if (bleErrorRef.current) {
+      setError(bleErrorRef.current);
+      return;
+    }
+    if (usbDeniedRef.current && !bluetoothListed()) {
+      setError("Web MIDI permission was denied.");
+      return;
+    }
+    setError("");
+  }
+
   function applyStatus() {
-    if (inputsRef.current.length > 0) {
+    const usbReady = inputsRef.current.some((input) => input.id !== "ble");
+    const bleReady =
+      bleLinkRef.current.state === "live" && streamOpen() && bluetoothListed();
+    if (usbReady || bleReady) {
       setStatus("ready");
       return;
     }
@@ -86,8 +114,8 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     accessRef.current?.inputs.forEach((input) => {
       nextInputs.push({ id: input.id, name: input.name ?? input.id });
     });
-    if (bleNameRef.current) {
-      nextInputs.push({ id: "ble", name: bleNameRef.current });
+    if (bluetoothListed()) {
+      nextInputs.push({ id: "ble", name: bleLinkRef.current.name });
     }
     return nextInputs;
   }
@@ -137,11 +165,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       const access = await navigator.requestMIDIAccess();
       if (!wantedRef.current) return;
       bindAccess(access);
+      usbDeniedRef.current = false;
       refreshInputs();
+      applyError();
     } catch {
-      if (!bleNameRef.current) {
-        setError((current) => current || "Web MIDI permission was denied.");
-      }
+      usbDeniedRef.current = true;
+      applyError();
     }
   }
 
@@ -181,17 +210,19 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   function handleLive(event: MessageEvent<string>) {
     const data = JSON.parse(event.data) as MidiLiveEvent;
     if (data.kind === "ready" && data.name) {
-      bleNameRef.current = data.name;
-      setError("");
+      bleLinkRef.current = { state: "live", name: data.name };
+      bleErrorRef.current = "";
       refreshInputs();
       persistConnection();
+      applyError();
       return;
     }
     if (data.kind === "fail") {
-      if (data.error) setError(data.error);
-      bleNameRef.current = "";
+      bleLinkRef.current = { state: "down", name: "" };
+      bleErrorRef.current = data.error ?? "";
       releaseBluetoothKeys();
       refreshInputs();
+      applyError();
       return;
     }
     if (
@@ -210,12 +241,19 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     closeSource();
     const source = new EventSource("/api/midi/live");
     sourceRef.current = source;
+    source.onopen = () => {
+      if (sourceRef.current !== source) return;
+      if (bleLinkRef.current.name) {
+        bleLinkRef.current = { state: "live", name: bleLinkRef.current.name };
+      }
+      applyStatus();
+    };
     source.onmessage = handleLive;
     source.onerror = () => {
       if (!wantedRef.current || sourceRef.current !== source) return;
       releaseBluetoothKeys();
       if (source.readyState === EventSource.CLOSED) {
-        bleNameRef.current = "";
+        bleLinkRef.current = { state: "down", name: "" };
         refreshInputs();
         closeSource();
         clearReopen();
@@ -223,6 +261,11 @@ export function MidiProvider({ children }: { children: ReactNode }) {
           reopenTimer.current = null;
           if (wantedRef.current) openSource();
         }, 1500);
+      } else if (bleLinkRef.current.name) {
+        bleLinkRef.current = {
+          state: "connecting",
+          name: bleLinkRef.current.name,
+        };
       }
       applyStatus();
     };
@@ -232,7 +275,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   async function connect() {
     wantedRef.current = true;
     clearReopen();
-    setError("");
+    bleErrorRef.current = "";
+    usbDeniedRef.current = false;
+    applyError();
     applyStatus();
     openSource();
     persistConnection();

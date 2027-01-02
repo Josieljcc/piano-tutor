@@ -8,6 +8,7 @@ using Windows.Foundation;
 class Program
 {
     static readonly ManualResetEvent Stop = new ManualResetEvent(false);
+    static Mutex Instance;
     static string deviceId = "";
 
     static T Wait<T>(IAsyncOperation<T> op)
@@ -23,6 +24,13 @@ class Program
     static void Main()
     {
         Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+        bool created;
+        Instance = new Mutex(true, "piano-tutor-midi-listen", out created);
+        if (!created)
+        {
+            Console.WriteLine("fail open");
+            return;
+        }
         var sel = MidiInPort.GetDeviceSelector();
         var devs = Wait(DeviceInformation.FindAllAsync(sel));
         if (devs.Count == 0)

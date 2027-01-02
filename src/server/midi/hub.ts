@@ -24,7 +24,6 @@ let lastReady: MidiLiveEvent | null = null;
 let opening: Promise<MidiLiveEvent> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = RECONNECT_MS;
-let reapedLeftover = false;
 let pendingFail = "";
 
 function listenerDir(): string {
@@ -36,7 +35,6 @@ function listenerExePath(): string {
 }
 
 function stopLeftoverListener(): Promise<void> {
-  if (reapedLeftover) return Promise.resolve();
   const exe = listenerExePath().replace(/'/g, "''");
   return new Promise((resolve, reject) => {
     execFile(
@@ -59,10 +57,7 @@ function stopLeftoverListener(): Promise<void> {
       { windowsHide: true },
       (error) => {
         if (error) reject(error);
-        else {
-          reapedLeftover = true;
-          resolve();
-        }
+        else resolve();
       },
     );
   });
