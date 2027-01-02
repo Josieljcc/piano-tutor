@@ -62,9 +62,6 @@ class Program
         var handler = new TypedEventHandler<MidiInPort, MidiMessageReceivedEventArgs>(OnMessage);
         var add = typeof(MidiInPort).GetMethod("add_MessageReceived");
         add.Invoke(port, new object[] { handler });
-        var watcher = DeviceInformation.CreateWatcher(sel);
-        watcher.Removed += OnRemoved;
-        watcher.Start();
         var stdin = new Thread(() =>
         {
             Console.In.ReadToEnd();
@@ -88,18 +85,9 @@ class Program
             if (!present)
             {
                 Console.WriteLine("fail none");
-                watcher.Stop();
                 return;
             }
         }
-        watcher.Stop();
-    }
-
-    static void OnRemoved(DeviceWatcher sender, DeviceInformationUpdate update)
-    {
-        if (!string.Equals(update.Id, deviceId, StringComparison.OrdinalIgnoreCase)) return;
-        Console.WriteLine("fail none");
-        Stop.Set();
     }
 
     static void OnMessage(MidiInPort sender, MidiMessageReceivedEventArgs e)

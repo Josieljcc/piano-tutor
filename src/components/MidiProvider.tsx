@@ -140,7 +140,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     };
   }
 
-  function refreshInputs() {
+  function publish() {
     const nextInputs = listInputs();
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
@@ -159,7 +159,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   function bindAccess(access: MIDIAccess) {
     accessRef.current = access;
     access.onstatechange = () => {
-      if (wantedRef.current) refreshInputs();
+      if (wantedRef.current) publish();
     };
   }
 
@@ -170,11 +170,10 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       if (!wantedRef.current) return;
       bindAccess(access);
       usbDeniedRef.current = false;
-      refreshInputs();
-      applyError();
+      publish();
     } catch {
       usbDeniedRef.current = true;
-      applyError();
+      publish();
     }
   }
 
@@ -216,17 +215,15 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     if (data.kind === "ready" && data.name) {
       bleLinkRef.current = { state: "live", name: data.name };
       bleErrorRef.current = "";
-      refreshInputs();
       persistConnection();
-      applyError();
+      publish();
       return;
     }
     if (data.kind === "fail") {
       bleLinkRef.current = { state: "down", name: "" };
       bleErrorRef.current = data.error ?? "";
       releaseBluetoothKeys();
-      refreshInputs();
-      applyError();
+      publish();
       return;
     }
     if (
@@ -251,7 +248,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       releaseBluetoothKeys();
       if (source.readyState === EventSource.CLOSED) {
         bleLinkRef.current = { state: "down", name: "" };
-        refreshInputs();
         closeSource();
         clearReopen();
         reopenTimer.current = window.setTimeout(() => {
@@ -264,9 +260,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
           name: bleLinkRef.current.name,
         };
       }
-      applyStatus();
+      publish();
     };
-    applyStatus();
+    publish();
   }
 
   async function connect() {
@@ -274,24 +270,15 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     clearReopen();
     bleErrorRef.current = "";
     usbDeniedRef.current = false;
-    applyError();
-    applyStatus();
+    publish();
     openSource();
     persistConnection();
     void openAccess();
   }
 
   function select(id: string) {
-    if (id !== selectedRef.current) {
-      releaseUsbKeys();
-      releaseBluetoothKeys();
-    }
-    selectedRef.current = id;
-    setSelectedId(id);
     writeMidiMemory({ inputId: id, connected: true });
-    bindSelected(id);
-    applyStatus();
-    applyError();
+    publish();
   }
 
   useEffect(() => {

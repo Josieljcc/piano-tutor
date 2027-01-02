@@ -16,7 +16,7 @@ export type { MidiLiveEvent };
 type Listener = (event: MidiLiveEvent) => void;
 
 const listeners = new Set<Listener>();
-const waiters = new Set<Listener>();
+let readyWait: ((event: MidiLiveEvent) => void) | null = null;
 const RECONNECT_MS = 1500;
 const RECONNECT_MAX_MS = 8000;
 let child: ChildProcess | null = null;
@@ -71,13 +71,15 @@ function stopLeftoverListener(): Promise<void> {
 function emit(event: MidiLiveEvent): void {
   if (event.kind === "ready") lastReady = event;
   if (event.kind === "fail") lastReady = null;
-  for (const listener of [...listeners, ...waiters]) {
+  for (const listener of [...listeners]) {
     try {
       listener(event);
     } catch {
       listeners.delete(listener);
-      waiters.delete(listener);
     }
+  }
+  if (readyWait && (event.kind === "ready" || event.kind === "fail")) {
+    readyWait(event);
   }
 }
 
@@ -276,19 +278,18 @@ function waitForReady(spawned: ChildProcess): Promise<MidiLiveEvent> {
   if (lastReady) return Promise.resolve(lastReady);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
-      waiters.delete(onEvent);
+      readyWait = null;
       const error =
         "MIDI Piano was not found. Turn the piano on and check Bluetooth pairing.";
       releaseListener(spawned, error);
       resolve({ kind: "fail", error });
     }, 8000);
-    function onEvent(event: MidiLiveEvent) {
+    readyWait = (event) => {
       if (event.kind === "ready" || event.kind === "fail") {
         clearTimeout(timer);
-        waiters.delete(onEvent);
+        readyWait = null;
         resolve(event);
       }
-    }
-    waiters.add(onEvent);
+    };
   });
 }
