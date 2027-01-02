@@ -165,19 +165,16 @@ function releaseListener(
   scheduleReconnect();
 }
 
+export function currentMidiReady(): MidiLiveEvent | null {
+  return lastReady;
+}
+
 export function subscribeMidi(listener: Listener): () => void {
   listeners.add(listener);
-  const stop = () => {
+  return () => {
     listeners.delete(listener);
     if (listeners.size === 0) clearReconnect();
   };
-  if (lastReady) {
-    queueMicrotask(() => {
-      if (listeners.has(listener) && lastReady) listener(lastReady);
-    });
-  }
-  void ensureBluetoothMidi();
-  return stop;
 }
 
 function failOpen(error: string): MidiLiveEvent {
@@ -187,7 +184,7 @@ function failOpen(error: string): MidiLiveEvent {
   return event;
 }
 
-async function ensureBluetoothMidi(): Promise<MidiLiveEvent> {
+export async function ensureBluetoothMidi(): Promise<MidiLiveEvent> {
   if (process.platform !== "win32") {
     return failOpen("Bluetooth MIDI on this path exists on Windows.");
   }
@@ -236,10 +233,13 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
     }
     return result;
   } catch (error) {
-    if (child) releaseListener(child);
-    return failOpen(
-      error instanceof Error ? error.message : "Could not open Bluetooth MIDI.",
-    );
+    const message =
+      error instanceof Error ? error.message : "Could not open Bluetooth MIDI.";
+    if (child) {
+      releaseListener(child, message);
+      return { kind: "fail", error: message };
+    }
+    return failOpen(message);
   }
 }
 

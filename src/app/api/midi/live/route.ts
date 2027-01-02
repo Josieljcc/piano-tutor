@@ -1,4 +1,8 @@
-import { subscribeMidi } from "@/server/midi/hub";
+import {
+  currentMidiReady,
+  ensureBluetoothMidi,
+  subscribeMidi,
+} from "@/server/midi/hub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,10 +11,8 @@ export function GET(request: Request) {
   const encoder = new TextEncoder();
   let unsubscribe = () => {};
   let heartbeat: ReturnType<typeof setInterval> | null = null;
-  let closed = false;
 
   const cleanup = () => {
-    closed = true;
     if (heartbeat) {
       clearInterval(heartbeat);
       heartbeat = null;
@@ -29,11 +31,9 @@ export function GET(request: Request) {
         }
       };
       unsubscribe = subscribeMidi(send);
-      if (closed) {
-        cleanup();
-        controller.close();
-        return;
-      }
+      const ready = currentMidiReady();
+      if (ready) send(ready);
+      void ensureBluetoothMidi();
       heartbeat = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(": ping\n\n"));
