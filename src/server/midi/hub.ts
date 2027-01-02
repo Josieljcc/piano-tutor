@@ -167,12 +167,17 @@ function releaseListener(
 
 export function subscribeMidi(listener: Listener): () => void {
   listeners.add(listener);
-  if (lastReady) listener(lastReady);
-  void ensureBluetoothMidi();
-  return () => {
+  const stop = () => {
     listeners.delete(listener);
     if (listeners.size === 0) clearReconnect();
   };
+  if (lastReady) {
+    queueMicrotask(() => {
+      if (listeners.has(listener) && lastReady) listener(lastReady);
+    });
+  }
+  void ensureBluetoothMidi();
+  return stop;
 }
 
 function failOpen(error: string): MidiLiveEvent {
