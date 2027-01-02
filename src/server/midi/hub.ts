@@ -221,7 +221,9 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
     spawned.on("error", () => {
       releaseListener(spawned, "Could not open the Bluetooth piano.");
     });
-    spawned.on("exit", () => {
+    spawned.on("close", () => {
+      if (child !== spawned) return;
+      if (buffer.trim()) handleLine(buffer.trim());
       releaseListener(spawned);
     });
     const result = await waitForReady(spawned);
