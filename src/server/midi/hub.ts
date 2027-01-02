@@ -21,6 +21,7 @@ export type MidiLiveEvent = {
 type Listener = (event: MidiLiveEvent) => void;
 
 const listeners = new Set<Listener>();
+const waiters = new Set<Listener>();
 const RECONNECT_MS = 1500;
 const RECONNECT_MAX_MS = 8000;
 let child: ChildProcess | null = null;
@@ -28,6 +29,7 @@ let lastReady: MidiLiveEvent | null = null;
 let opening: Promise<MidiLiveEvent> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = RECONNECT_MS;
+let reapedLeftover = false;
 
 function listenerDir(): string {
   return join(tmpdir(), "piano-tutor-midi");
@@ -37,7 +39,9 @@ function listenerExePath(): string {
   return join(listenerDir(), "listen.exe");
 }
 
-function stopStaleListeners(): Promise<void> {
+function stopLeftoverListener(): Promise<void> {
+  if (reapedLeftover) return Promise.resolve();
+  reapedLeftover = true;
   const exe = listenerExePath().replace(/'/g, "''");
   return new Promise((resolve, reject) => {
     execFile(
@@ -68,7 +72,14 @@ function stopStaleListeners(): Promise<void> {
 
 function emit(event: MidiLiveEvent): void {
   if (event.kind === "ready") lastReady = event;
-  for (const listener of listeners) listener(event);
+  for (const listener of [...listeners, ...waiters]) {
+    try {
+      listener(event);
+    } catch {
+      listeners.delete(listener);
+      waiters.delete(listener);
+    }
+  }
 }
 
 function cscPath(): string {
@@ -141,6 +152,7 @@ function scheduleReconnect(): void {
 export function subscribeMidi(listener: Listener): () => void {
   listeners.add(listener);
   if (lastReady) listener(lastReady);
+  void openBluetoothMidi();
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) clearReconnect();
@@ -168,9 +180,12 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
   if (child) return waitForReady();
 
   try {
-    await stopStaleListeners();
+    await stopLeftoverListener();
     const exe = await compileListener();
-    const spawned = spawn(exe, [], { windowsHide: true });
+    const spawned = spawn(exe, [], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     child = spawned;
     spawned.stdout?.setEncoding("utf8");
     let buffer = "";
@@ -236,7 +251,7 @@ function waitForReady(): Promise<MidiLiveEvent> {
   if (lastReady) return Promise.resolve(lastReady);
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
-      listeners.delete(onEvent);
+      waiters.delete(onEvent);
       child?.kill();
       resolve({
         kind: "fail",
@@ -247,10 +262,10 @@ function waitForReady(): Promise<MidiLiveEvent> {
     function onEvent(event: MidiLiveEvent) {
       if (event.kind === "ready" || event.kind === "fail") {
         clearTimeout(timer);
-        listeners.delete(onEvent);
+        waiters.delete(onEvent);
         resolve(event);
       }
     }
-    listeners.add(onEvent);
+    waiters.add(onEvent);
   });
 }

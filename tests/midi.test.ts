@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  nextMidiSelection,
   parseMidiMemory,
   preferredMidiInput,
   rememberedMidiWrite,
@@ -26,10 +25,12 @@ describe("MIDI reconnect", () => {
     ).toBe("usb-1");
   });
 
-  it("keeps the live MIDI selection while that input is still listed", () => {
-    expect(nextMidiSelection(inputs, "ble", "usb-1")).toBe("usb-1");
-    expect(nextMidiSelection(inputs, "usb-1", "missing")).toBe("usb-1");
-    expect(nextMidiSelection(inputs, "", "")).toBe("ble");
+  it("returns to Bluetooth when it appears and no USB choice was remembered", () => {
+    expect(preferredMidiInput([{ id: "usb-1", name: "USB Piano" }], "")).toBe(
+      "usb-1",
+    );
+    expect(preferredMidiInput(inputs, "")).toBe("ble");
+    expect(preferredMidiInput(inputs, "ble")).toBe("ble");
   });
 
   it("remembers Bluetooth after connect and keeps an explicit USB choice", () => {

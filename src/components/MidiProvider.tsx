@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
-  nextMidiSelection,
+  preferredMidiInput,
   readMidiMemory,
   rememberedMidiWrite,
   writeMidiMemory,
@@ -42,7 +42,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   const accessRef = useRef<MIDIAccess | null>(null);
   const selectedRef = useRef("");
   const wantedRef = useRef(false);
-  const openingRef = useRef(false);
   const bleNameRef = useRef("");
   const inputsRef = useRef<{ id: string; name: string }[]>([]);
 
@@ -64,11 +63,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       setStatus("idle");
       return;
     }
-    if (openingRef.current) {
-      setStatus("opening");
-      return;
-    }
-    setStatus(sourceRef.current ? "reconnecting" : "empty");
+    setStatus(sourceRef.current ? "reconnecting" : "opening");
   }
 
   function listInputs(): { id: string; name: string }[] {
@@ -103,11 +98,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     const nextInputs = listInputs();
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
-    const next = nextMidiSelection(
-      nextInputs,
-      readMidiMemory().inputId,
-      selectedRef.current,
-    );
+    const next = preferredMidiInput(nextInputs, readMidiMemory().inputId);
     selectedRef.current = next;
     setSelectedId(next);
     bindSelected(next);
@@ -187,43 +178,16 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       if (!wantedRef.current || sourceRef.current !== source) return;
       applyStatus();
     };
-  }
-
-  async function openBluetooth() {
-    if (!wantedRef.current) return;
-    openingRef.current = true;
     applyStatus();
-    try {
-      const response = await fetch("/api/midi/open", { method: "POST" });
-      const body = (await response.json()) as { name?: string; error?: string };
-      if (!wantedRef.current) return;
-      if (response.ok && body.name) {
-        bleNameRef.current = body.name;
-        setError("");
-        openSource();
-        refreshInputs();
-        persistConnection();
-        return;
-      }
-      if (body.error) setError(body.error);
-      bleNameRef.current = "";
-      openSource();
-      refreshInputs();
-    } catch {
-      if (!wantedRef.current) return;
-      setError("Could not open the Bluetooth piano.");
-      openSource();
-    } finally {
-      openingRef.current = false;
-      applyStatus();
-    }
   }
 
   async function connect() {
     wantedRef.current = true;
     setError("");
+    applyStatus();
     await openAccess();
-    await openBluetooth();
+    if (!wantedRef.current) return;
+    openSource();
     persistConnection();
   }
 

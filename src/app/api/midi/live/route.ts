@@ -1,25 +1,51 @@
-import { openBluetoothMidi, subscribeMidi } from "@/server/midi/hub";
+import { subscribeMidi } from "@/server/midi/hub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request) {
-  await openBluetoothMidi();
+export function GET(request: Request) {
   const encoder = new TextEncoder();
+  let unsubscribe = () => {};
+  let heartbeat: ReturnType<typeof setInterval> | null = null;
+
+  const cleanup = () => {
+    if (heartbeat) {
+      clearInterval(heartbeat);
+      heartbeat = null;
+    }
+    unsubscribe();
+    unsubscribe = () => {};
+  };
+
   const stream = new ReadableStream({
     start(controller) {
       const send = (data: unknown) => {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(data)}\n\n`));
+        } catch {
+          cleanup();
+        }
       };
-      const unsubscribe = subscribeMidi(send);
-      const heartbeat = setInterval(() => {
-        controller.enqueue(encoder.encode(": ping\n\n"));
+      unsubscribe = subscribeMidi(send);
+      heartbeat = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": ping\n\n"));
+        } catch {
+          cleanup();
+        }
       }, 15000);
+      if (request.signal.aborted) {
+        cleanup();
+        controller.close();
+        return;
+      }
       request.signal.addEventListener("abort", () => {
-        clearInterval(heartbeat);
-        unsubscribe();
+        cleanup();
         controller.close();
       });
+    },
+    cancel() {
+      cleanup();
     },
   });
   return new Response(stream, {
