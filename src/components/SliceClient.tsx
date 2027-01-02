@@ -10,6 +10,12 @@ import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
 import { click, ensureAudio, TONE_MS, tone } from "@/lib/audio";
 import { beatFromElapsed, beatMs, countInNumber, midiAtMs } from "@/lib/pulse";
+import {
+  clampSliceTempo,
+  preferredSliceTempo,
+  startSliceTempo,
+  writeSliceTempo,
+} from "@/lib/sliceTempo";
 import { COUNT_IN_BEATS } from "@/lib/staff";
 import type { Slice } from "@/server/content";
 import {
@@ -32,7 +38,10 @@ export function SliceClient({
   toBar?: number;
 }) {
   const [tempo, setTempo] = useState(
-    clampTempo(initialTempo ?? slice.tempoBpm),
+    preferredSliceTempo({
+      queryTempo: initialTempo,
+      fallback: slice.tempoBpm,
+    }),
   );
   const [audible, setAudible] = useState(true);
   const [running, setRunning] = useState(false);
@@ -120,7 +129,7 @@ export function SliceClient({
     try {
       const ctx = await context();
       signal.throwIfAborted();
-      const beat = beatMs(clampTempo(tempo));
+      const beat = beatMs(tempo);
       await Promise.all(
         slice.notes.map((note, index) =>
           wait(note.startBeat * beat, signal).then(() => {
@@ -147,11 +156,11 @@ export function SliceClient({
       judgeSliceMatch(
         slice.notes,
         [],
-        clampTempo(tempo),
+        tempo,
       ),
     );
     setSaveError("");
-    const bpm = clampTempo(tempo);
+    const bpm = tempo;
     const beat = beatMs(bpm);
     const origin = ctx.currentTime;
     const beatZeroAudio = origin + (COUNT_IN_BEATS * beat) / 1000;
@@ -209,7 +218,7 @@ export function SliceClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           events: events.current,
-          tempoBpm: clampTempo(tempo),
+          tempoBpm: tempo,
           fromBar,
           toBar,
         }),
@@ -256,6 +265,10 @@ export function SliceClient({
   }
 
   useEffect(() => {
+    setTempo(startSliceTempo(slice.id, initialTempo, slice.tempoBpm));
+  }, [initialTempo, slice.id, slice.tempoBpm]);
+
+  useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
@@ -276,7 +289,7 @@ export function SliceClient({
           slice.notes,
           match,
           playhead,
-          clampTempo(tempo),
+          tempo,
           running,
         )
       : [];
@@ -303,11 +316,13 @@ export function SliceClient({
               min={32}
               max={140}
               value={tempo}
-              onChange={(event) =>
-                setTempo(clampTempo(Number(event.target.value)))
-              }
+              onChange={(event) => {
+                const next = clampSliceTempo(Number(event.target.value));
+                setTempo(next);
+                writeSliceTempo(slice.id, next);
+              }}
             />
-            {clampTempo(tempo)} BPM
+            {tempo} BPM
           </label>
           <label>
             <input
@@ -360,11 +375,6 @@ function CountIn({ beat }: { beat: number }) {
       {count}
     </p>
   );
-}
-
-function clampTempo(value: number): number {
-  if (!Number.isFinite(value)) return 60;
-  return Math.min(140, Math.max(32, value));
 }
 
 function wait(ms: number, signal: AbortSignal) {
