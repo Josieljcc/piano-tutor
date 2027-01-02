@@ -10,9 +10,11 @@ import { TutorPanel } from "./TutorPanel";
 import { useHeldKeys } from "./useHeldKeys";
 import { ensureAudio, tone } from "@/lib/audio";
 import {
+  lessonClockOpen,
   lessonElapsedMs,
   lessonFlashAccepts,
-  lessonTimeoutOpen,
+  lessonTimeBar,
+  type LessonPhase,
 } from "@/lib/lessonClock";
 import { lessonView } from "@/lib/lessonView";
 import { noteName, statusWord } from "@/lib/notes";
@@ -37,20 +39,28 @@ export function LessonClient({
 }) {
   const [index, setIndex] = useState(0);
   const [results, setResults] = useState<Status[]>([]);
-  const [done, setDone] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [listenMidi, setListenMidi] = useState<number | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
+  const [phase, setPhase] = useState<LessonPhase>("idle");
+  const [elapsed, setElapsed] = useState(0);
   const answers = useRef<LessonAnswer[]>([]);
-  const doneRef = useRef(false);
-  const flashRef = useRef(false);
+  const phaseRef = useRef<LessonPhase>("idle");
   const started = useRef(Date.now());
   const audio = useRef<AudioContext | null>(null);
   const alive = useRef(true);
   const flashTimer = useRef<number | null>(null);
+  const timeoutTimer = useRef<number | null>(null);
   const listenGen = useRef(0);
   const current = lesson.steps[index];
+  const done = phase === "done";
+  const repairing = phase === "repair";
+
+  function setLessonPhase(next: LessonPhase) {
+    phaseRef.current = next;
+    setPhase(next);
+  }
 
   async function hear(note: number) {
     audio.current ??= new AudioContext();
@@ -86,48 +96,102 @@ export function LessonClient({
     flashTimer.current = null;
   }
 
-  function record(answer: LessonAnswer) {
-    if (doneRef.current) return;
-    const expected = lesson.steps[answers.current.length];
-    if (expected == null) return;
-    const next = [...answers.current, answer];
-    answers.current = next;
-    const judged = judgeLesson(lesson.steps.slice(0, next.length), next);
-    setResults(judged);
-    flashRef.current = true;
-    setFlash({
-      midi: expected,
-      played: answer.kind === "note" ? answer.midi : null,
-      status: judged[judged.length - 1],
-    });
-    if (next.length >= lesson.steps.length) {
-      doneRef.current = true;
-      setDone(true);
-      void finish(next);
-    } else {
-      setIndex(next.length);
-    }
+  function clearTimeoutTimer() {
+    if (timeoutTimer.current == null) return;
+    window.clearTimeout(timeoutTimer.current);
+    timeoutTimer.current = null;
+  }
+
+  function showFlash(nextFlash: Flash, after: LessonPhase) {
+    setFlash(nextFlash);
     clearFlashTimer();
     flashTimer.current = window.setTimeout(() => {
       if (!alive.current) return;
       flashTimer.current = null;
-      flashRef.current = false;
-      started.current = Date.now();
       setFlash(null);
+      if (after === "playing") {
+        started.current = Date.now();
+        setElapsed(0);
+      }
+      setLessonPhase(after);
     }, FLASH_MS);
+  }
+
+  function advanceOrFinish(next: LessonAnswer[]): LessonPhase {
+    if (next.length >= lesson.steps.length) {
+      void finish(next);
+      return "done";
+    }
+    setIndex(next.length);
+    return "playing";
+  }
+
+  function record(answer: LessonAnswer) {
+    if (phaseRef.current === "done" || phaseRef.current === "repair") return;
+    const expected = lesson.steps[answers.current.length];
+    if (expected == null) return;
+    clearTimeoutTimer();
+    const next = [...answers.current, answer];
+    answers.current = next;
+    const judged = judgeLesson(lesson.steps.slice(0, next.length), next);
+    const status = judged[judged.length - 1];
+    setResults(judged);
+    if (status === "wrong") {
+      setLessonPhase("repair");
+      showFlash(
+        {
+          midi: expected,
+          played: answer.kind === "note" ? answer.midi : null,
+          status,
+        },
+        "repair",
+      );
+      return;
+    }
+    const after = advanceOrFinish(next);
+    setLessonPhase("flash");
+    showFlash(
+      {
+        midi: expected,
+        played: answer.kind === "note" ? answer.midi : null,
+        status,
+      },
+      after,
+    );
+  }
+
+  function completeRepair(note: number) {
+    const expected = current;
+    if (expected == null) return;
+    clearTimeoutTimer();
+    const after = advanceOrFinish(answers.current);
+    setLessonPhase("found");
+    showFlash(
+      {
+        midi: expected,
+        played: note,
+        status: "wrong",
+      },
+      after,
+    );
   }
 
   function attack(note: number) {
     void hear(note);
-    if (doneRef.current) return;
-    if (answers.current.length === 0) {
+    if (phaseRef.current === "done") return;
+    if (phaseRef.current === "repair") {
+      if (current == null || note !== current) return;
+      completeRepair(note);
+      return;
+    }
+    if (phaseRef.current === "idle") {
       if (note !== lesson.steps[0]) return;
       record({ kind: "note", midi: note, elapsedMs: 0 });
       return;
     }
     if (
       !lessonFlashAccepts({
-        flashing: flashRef.current,
+        flashing: phaseRef.current === "flash" || phaseRef.current === "found",
         midi: note,
         nextExpected: lesson.steps[answers.current.length],
       })
@@ -139,7 +203,7 @@ export function LessonClient({
       midi: note,
       elapsedMs: lessonElapsedMs({
         answered: answers.current.length,
-        flashing: flashRef.current,
+        flashing: phaseRef.current === "flash" || phaseRef.current === "found",
         startedAt: started.current,
         now: Date.now(),
       }),
@@ -170,26 +234,32 @@ export function LessonClient({
   }
 
   useEffect(() => {
-    if (
-      !lessonTimeoutOpen({
-        answered: answers.current.length,
-        done,
-        flashing: flash != null,
-      })
-    ) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
+    if (!lessonClockOpen(phase)) return;
+    timeoutTimer.current = window.setTimeout(() => {
+      timeoutTimer.current = null;
+      if (phaseRef.current !== "playing") return;
       record({ kind: "timeout", elapsedMs: LESSON_LATE_MS });
     }, LESSON_LATE_MS);
-    return () => window.clearTimeout(timer);
-  }, [results.length, done, flash]);
+    return () => clearTimeoutTimer();
+  }, [phase, results.length]);
+
+  useEffect(() => {
+    if (!lessonClockOpen(phase)) return;
+    let frame = 0;
+    const tick = () => {
+      setElapsed(Date.now() - started.current);
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [phase]);
 
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
       clearFlashTimer();
+      clearTimeoutTimer();
       void audio.current?.close();
     };
   }, []);
@@ -200,15 +270,28 @@ export function LessonClient({
     listenMidi,
     showGuide: lesson.showGuide,
     lastMidi: lesson.steps[lesson.steps.length - 1],
+    repairing,
   });
+  const bar = lessonTimeBar(elapsed);
 
   return (
     <main>
       <section className="room">
         <h1>{lesson.title}</h1>
         <p>{lesson.intro}</p>
-        {results.length === 0 && current != null && !flash ? (
+        {phase === "idle" && current != null ? (
           <p>Play {noteName(current)} on the piano to start.</p>
+        ) : null}
+        {repairing && flash == null && current != null ? (
+          <p>
+            Wrong. Play{" "}
+            {lesson.showName ? noteName(current) : "the highlighted key"}.
+          </p>
+        ) : null}
+        {phase === "found" && flash != null ? (
+          <p>
+            Found {noteName(flash.midi)}. The first try still counts as wrong.
+          </p>
         ) : null}
         <Staff
           notes={[{ midi: view.midi }]}
@@ -217,6 +300,21 @@ export function LessonClient({
           statuses={view.status ? [view.status] : undefined}
         />
         {lesson.showName && view.showName ? <p>{noteName(view.midi)}</p> : null}
+        {lessonClockOpen(phase) ? (
+          <>
+            <div className="timebar" aria-hidden="true">
+              <span
+                className="good"
+                style={{ width: `${bar.mark * 100}%` }}
+              />
+              <span
+                className="head"
+                style={{ left: `${bar.head * 100}%` }}
+              />
+            </div>
+            <p className="muted">{bar.caption}</p>
+          </>
+        ) : null}
         <div className="transport">
           <button type="button" onClick={() => void listen()}>
             Listen

@@ -12,6 +12,7 @@ export function lessonView(input: {
   listenMidi: number | null;
   showGuide: boolean;
   lastMidi?: number;
+  repairing?: boolean;
 }): {
   midi: number;
   highlight: boolean;
@@ -25,7 +26,7 @@ export function lessonView(input: {
       midi: input.flash.midi,
       highlight: input.listenMidi === input.flash.midi,
       status: input.flash.status,
-      guide: input.showGuide ? input.flash.midi : null,
+      guide: input.repairing || input.showGuide ? input.flash.midi : null,
       judged:
         input.flash.played == null
           ? []
@@ -38,7 +39,7 @@ export function lessonView(input: {
       midi: input.current,
       highlight: true,
       status: null,
-      guide: input.showGuide ? input.current : null,
+      guide: input.repairing || input.showGuide ? input.current : null,
       judged: [],
       showName: true,
     };
