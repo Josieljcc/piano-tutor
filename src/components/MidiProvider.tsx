@@ -130,10 +130,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
     const memory = readMidiMemory();
-    const first = preferredMidiInput(
-      nextInputs,
-      memory.inputId || selectedRef.current,
-    );
+    const first = preferredMidiInput(nextInputs, memory.inputId);
     selectedRef.current = first;
     setSelectedId(first);
     bindSelected(first);
@@ -159,10 +156,28 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function loseBluetooth(source?: EventSource) {
-    if (source && sourceRef.current !== source) return;
-    sourceRef.current?.close();
+  function closeSource() {
+    const source = sourceRef.current;
+    if (!source) return;
+    source.onmessage = null;
+    source.onerror = null;
     sourceRef.current = null;
+    source.close();
+  }
+
+  function persistConnection() {
+    const memory = readMidiMemory();
+    const bleListed = inputsRef.current.some((input) => input.id === "ble");
+    writeMidiMemory({
+      inputId: memory.inputId || (bleListed ? "ble" : ""),
+      connected: true,
+    });
+  }
+
+  function loseBluetooth(source?: EventSource) {
+    if (!wantedRef.current) return;
+    if (source && sourceRef.current !== source) return;
+    closeSource();
     bleNameRef.current = "";
     refreshInputs();
     scheduleReconnect();
@@ -178,8 +193,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       if (!wantedRef.current) return;
       if (response.ok && body.name) {
         bleNameRef.current = body.name;
-        sourceRef.current?.close();
+        closeSource();
         const source = new EventSource("/api/midi/live");
+        sourceRef.current = source;
         source.onmessage = (event) => {
           const data = JSON.parse(event.data) as {
             kind: string;
@@ -203,11 +219,11 @@ export function MidiProvider({ children }: { children: ReactNode }) {
         source.onerror = () => {
           loseBluetooth(source);
         };
-        sourceRef.current = source;
         setError("");
         reconnectDelay.current = RECONNECT_MS;
         clearReconnect();
         refreshInputs();
+        persistConnection();
         return;
       }
       if (body.error) setError(body.error);
@@ -229,13 +245,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     setError("");
     await openAccess();
     await openBluetooth();
-    const memory = readMidiMemory();
-    if (selectedRef.current) {
-      writeMidiMemory({
-        inputId: memory.inputId || selectedRef.current,
-        connected: true,
-      });
-    }
+    persistConnection();
   }
 
   function select(id: string) {
@@ -249,7 +259,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     if (readMidiMemory().connected) void connect();
     return () => {
       wantedRef.current = false;
-      sourceRef.current?.close();
+      closeSource();
       clearReconnect();
     };
   }, []);
