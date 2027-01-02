@@ -7,6 +7,10 @@ using Windows.Foundation;
 
 class Program
 {
+    static readonly ManualResetEvent Stop = new ManualResetEvent(false);
+    static Mutex Instance;
+    static string deviceId = "";
+
     static T Wait<T>(IAsyncOperation<T> op)
     {
         if (op.Status == AsyncStatus.Completed) return op.GetResults();
@@ -20,6 +24,13 @@ class Program
     static void Main()
     {
         Console.SetOut(new System.IO.StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true });
+        bool created;
+        Instance = new Mutex(true, "piano-tutor-midi-listen", out created);
+        if (!created)
+        {
+            Console.WriteLine("fail open");
+            return;
+        }
         var sel = MidiInPort.GetDeviceSelector();
         var devs = Wait(DeviceInformation.FindAllAsync(sel));
         if (devs.Count == 0)
@@ -47,11 +58,36 @@ class Program
             Console.WriteLine("fail open");
             return;
         }
+        deviceId = info.Id;
         var handler = new TypedEventHandler<MidiInPort, MidiMessageReceivedEventArgs>(OnMessage);
         var add = typeof(MidiInPort).GetMethod("add_MessageReceived");
         add.Invoke(port, new object[] { handler });
+        var stdin = new Thread(() =>
+        {
+            Console.In.ReadToEnd();
+            Stop.Set();
+        });
+        stdin.IsBackground = true;
+        stdin.Start();
         Console.WriteLine("ready " + info.Name);
-        Thread.Sleep(Timeout.Infinite);
+        while (!Stop.WaitOne(2000))
+        {
+            var again = Wait(DeviceInformation.FindAllAsync(sel));
+            var present = false;
+            foreach (var d in again)
+            {
+                if (string.Equals(d.Id, deviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present)
+            {
+                Console.WriteLine("fail none");
+                return;
+            }
+        }
     }
 
     static void OnMessage(MidiInPort sender, MidiMessageReceivedEventArgs e)
@@ -67,9 +103,10 @@ class Program
             else if (off != null)
                 Console.WriteLine("off " + off.Note);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Console.WriteLine("err " + ex.GetType().Name);
+            Console.WriteLine("fail open");
+            Stop.Set();
         }
     }
 }
