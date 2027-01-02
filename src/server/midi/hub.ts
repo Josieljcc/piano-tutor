@@ -25,6 +25,7 @@ let opening: Promise<MidiLiveEvent> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = RECONNECT_MS;
 let reapedLeftover = false;
+let pendingFail = "";
 
 function listenerDir(): string {
   return join(tmpdir(), "piano-tutor-midi");
@@ -152,19 +153,15 @@ function releaseListener(
   error?: string,
 ): void {
   if (spawned && child !== spawned) return;
-  const wasReady = lastReady != null;
+  const message =
+    error || pendingFail || "The Bluetooth piano listener stopped.";
+  pendingFail = "";
   if (child) {
     child.kill();
     child = null;
   }
   lastReady = null;
-  if (error) emit({ kind: "fail", error });
-  else if (wasReady) {
-    emit({
-      kind: "fail",
-      error: "The Bluetooth piano listener stopped.",
-    });
-  }
+  emit({ kind: "fail", error: message });
   scheduleReconnect();
 }
 
@@ -246,7 +243,7 @@ function handleLine(line: string): void {
     return;
   }
   if (line.startsWith("fail ")) {
-    emit({ kind: "fail", error: midiFailMessage(line) });
+    pendingFail = midiFailMessage(line);
     return;
   }
   const [kind, note] = line.split(" ");
