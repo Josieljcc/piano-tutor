@@ -139,7 +139,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       bindAccess(access);
       refreshInputs();
     } catch {
-      setError((current) => current || "Web MIDI permission was denied.");
+      if (!bleNameRef.current) {
+        setError((current) => current || "Web MIDI permission was denied.");
+      }
     }
   }
 
@@ -212,9 +214,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     source.onerror = () => {
       if (!wantedRef.current || sourceRef.current !== source) return;
       releaseBluetoothKeys();
-      bleNameRef.current = "";
-      refreshInputs();
       if (source.readyState === EventSource.CLOSED) {
+        bleNameRef.current = "";
+        refreshInputs();
         closeSource();
         clearReopen();
         reopenTimer.current = window.setTimeout(() => {
