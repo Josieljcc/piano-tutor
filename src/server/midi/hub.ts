@@ -5,7 +5,6 @@ import {
   readdirSync,
   readFileSync,
   statSync,
-  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +25,7 @@ let opening: Promise<MidiLiveEvent> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let reconnectDelay = RECONNECT_MS;
 let pendingFail = "";
+let reapedLeftover = false;
 
 function listenerDir(): string {
   return join(tmpdir(), "piano-tutor-midi");
@@ -35,45 +35,8 @@ function listenerExePath(): string {
   return join(listenerDir(), "listen.exe");
 }
 
-function listenerPidPath(): string {
-  return join(listenerDir(), "listen.pid");
-}
-
-function processAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function waitForPidExit(pid: number): Promise<void> {
-  const started = Date.now();
-  while (Date.now() - started < 2000 && processAlive(pid)) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-}
-
-async function stopRecordedListener(): Promise<boolean> {
-  if (!existsSync(listenerPidPath())) return false;
-  const pid = Number(readFileSync(listenerPidPath(), "utf8"));
-  try {
-    unlinkSync(listenerPidPath());
-  } catch {
-    // The pid file can disappear with the process.
-  }
-  if (!Number.isInteger(pid) || pid <= 0 || !processAlive(pid)) return true;
-  try {
-    process.kill(pid);
-  } catch {
-    return true;
-  }
-  await waitForPidExit(pid);
-  return !processAlive(pid);
-}
-
-function stopUntrackedListener(): Promise<void> {
+function stopLeftoverListener(): Promise<void> {
+  if (reapedLeftover) return Promise.resolve();
   const exe = listenerExePath().replace(/'/g, "''");
   return new Promise((resolve, reject) => {
     execFile(
@@ -96,15 +59,13 @@ function stopUntrackedListener(): Promise<void> {
       { windowsHide: true },
       (error) => {
         if (error) reject(error);
-        else resolve();
+        else {
+          reapedLeftover = true;
+          resolve();
+        }
       },
     );
   });
-}
-
-async function stopLeftoverListener(): Promise<void> {
-  if (await stopRecordedListener()) return;
-  await stopUntrackedListener();
 }
 
 function emit(event: MidiLiveEvent): void {
@@ -199,11 +160,6 @@ function releaseListener(
     child.kill();
     child = null;
   }
-  try {
-    unlinkSync(listenerPidPath());
-  } catch {
-    // The pid file can already be gone.
-  }
   lastReady = null;
   emit({ kind: "fail", error: message });
   scheduleReconnect();
@@ -251,7 +207,6 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
       stdio: ["pipe", "pipe", "ignore"],
     });
     child = spawned;
-    if (spawned.pid) writeFileSync(listenerPidPath(), String(spawned.pid));
     spawned.stdout?.setEncoding("utf8");
     let buffer = "";
     spawned.stdout?.on("data", (chunk: string) => {
@@ -276,6 +231,7 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
     }
     return result;
   } catch (error) {
+    if (child) releaseListener(child);
     return failOpen(
       error instanceof Error ? error.message : "Could not open Bluetooth MIDI.",
     );

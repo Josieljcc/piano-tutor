@@ -285,6 +285,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     setSelectedId(id);
     writeMidiMemory({ inputId: id, connected: true });
     bindSelected(id);
+    applyStatus();
   }
 
   useEffect(() => {
