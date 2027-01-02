@@ -210,6 +210,7 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
     spawned.stdout?.setEncoding("utf8");
     let buffer = "";
     spawned.stdout?.on("data", (chunk: string) => {
+      if (child !== spawned) return;
       buffer += chunk;
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() ?? "";

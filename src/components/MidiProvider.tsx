@@ -44,7 +44,8 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   const wantedRef = useRef(false);
   const bleNameRef = useRef("");
   const inputsRef = useRef<{ id: string; name: string }[]>([]);
-  const heldMidi = useRef(new Set<number>());
+  const heldUsb = useRef(new Set<number>());
+  const heldBle = useRef(new Set<number>());
   const reopenTimer = useRef<number | null>(null);
 
   const subscribe = useCallback((fn: Listener) => {
@@ -53,9 +54,19 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   function emit(midi: number, on: boolean) {
-    if (on) heldMidi.current.add(midi);
-    else heldMidi.current.delete(midi);
     listeners.current.forEach((fn) => fn(midi, on));
+  }
+
+  function emitUsb(midi: number, on: boolean) {
+    if (on) heldUsb.current.add(midi);
+    else heldUsb.current.delete(midi);
+    emit(midi, on);
+  }
+
+  function emitBle(midi: number, on: boolean) {
+    if (on) heldBle.current.add(midi);
+    else heldBle.current.delete(midi);
+    emit(midi, on);
   }
 
   function applyStatus() {
@@ -91,9 +102,9 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     input.onmidimessage = (event) => {
       const [statusByte, midi, velocity] = event.data ?? [];
       const command = statusByte & 0xf0;
-      if (command === 0x90 && velocity > 0) emit(midi, true);
+      if (command === 0x90 && velocity > 0) emitUsb(midi, true);
       if (command === 0x80 || (command === 0x90 && velocity === 0)) {
-        emit(midi, false);
+        emitUsb(midi, false);
       }
     };
   }
@@ -103,7 +114,10 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
     const next = preferredMidiInput(nextInputs, readMidiMemory().inputId);
-    if (next !== selectedRef.current) releaseHeldKeys();
+    if (next !== selectedRef.current) {
+      releaseUsbKeys();
+      releaseBluetoothKeys();
+    }
     selectedRef.current = next;
     setSelectedId(next);
     bindSelected(next);
@@ -145,9 +159,14 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     source.close();
   }
 
-  function releaseHeldKeys() {
-    for (const midi of [...heldMidi.current]) emit(midi, false);
-    heldMidi.current.clear();
+  function releaseUsbKeys() {
+    for (const midi of [...heldUsb.current]) emit(midi, false);
+    heldUsb.current.clear();
+  }
+
+  function releaseBluetoothKeys() {
+    for (const midi of [...heldBle.current]) emit(midi, false);
+    heldBle.current.clear();
   }
 
   function persistConnection() {
@@ -169,7 +188,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     if (data.kind === "fail") {
       if (data.error) setError(data.error);
       bleNameRef.current = "";
-      releaseHeldKeys();
+      releaseBluetoothKeys();
       refreshInputs();
       return;
     }
@@ -178,7 +197,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       data.midi != null &&
       selectedRef.current === "ble"
     ) {
-      emit(data.midi, Boolean(data.on));
+      emitBle(data.midi, Boolean(data.on));
     }
   }
 
@@ -192,7 +211,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     source.onmessage = handleLive;
     source.onerror = () => {
       if (!wantedRef.current || sourceRef.current !== source) return;
-      releaseHeldKeys();
+      releaseBluetoothKeys();
       bleNameRef.current = "";
       refreshInputs();
       if (source.readyState === EventSource.CLOSED) {
@@ -219,7 +238,10 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }
 
   function select(id: string) {
-    if (id !== selectedRef.current) releaseHeldKeys();
+    if (id !== selectedRef.current) {
+      releaseUsbKeys();
+      releaseBluetoothKeys();
+    }
     selectedRef.current = id;
     setSelectedId(id);
     writeMidiMemory({ inputId: id, connected: true });
@@ -232,7 +254,8 @@ export function MidiProvider({ children }: { children: ReactNode }) {
       wantedRef.current = false;
       clearReopen();
       closeSource();
-      releaseHeldKeys();
+      releaseUsbKeys();
+      releaseBluetoothKeys();
     };
   }, []);
 
