@@ -11,8 +11,10 @@ export function GET(request: Request) {
   const encoder = new TextEncoder();
   let unsubscribe = () => {};
   let heartbeat: ReturnType<typeof setInterval> | null = null;
+  let closed = false;
 
   const cleanup = () => {
+    closed = true;
     if (heartbeat) {
       clearInterval(heartbeat);
       heartbeat = null;
@@ -33,6 +35,11 @@ export function GET(request: Request) {
       unsubscribe = subscribeMidi(send);
       const ready = currentMidiReady();
       if (ready) send(ready);
+      if (closed) {
+        cleanup();
+        controller.close();
+        return;
+      }
       void ensureBluetoothMidi();
       heartbeat = setInterval(() => {
         try {

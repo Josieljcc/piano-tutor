@@ -144,13 +144,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     const nextInputs = listInputs();
     inputsRef.current = nextInputs;
     setInputs(nextInputs);
-    const remembered = readMidiMemory().inputId;
-    const next =
-      selectedRef.current &&
-      nextInputs.some((input) => input.id === selectedRef.current) &&
-      remembered === selectedRef.current
-        ? selectedRef.current
-        : preferredMidiInput(nextInputs, remembered);
+    const next = preferredMidiInput(nextInputs, readMidiMemory().inputId);
     if (next !== selectedRef.current) {
       releaseUsbKeys();
       releaseBluetoothKeys();
@@ -159,6 +153,7 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     setSelectedId(next);
     bindSelected(next);
     applyStatus();
+    applyError();
   }
 
   function bindAccess(access: MIDIAccess) {
