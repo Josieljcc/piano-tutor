@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -21,9 +21,13 @@ export type MidiLiveEvent = {
 type Listener = (event: MidiLiveEvent) => void;
 
 const listeners = new Set<Listener>();
+const RECONNECT_MS = 1500;
+const RECONNECT_MAX_MS = 8000;
 let child: ChildProcess | null = null;
 let lastReady: MidiLiveEvent | null = null;
 let opening: Promise<MidiLiveEvent> | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let reconnectDelay = RECONNECT_MS;
 
 function listenerDir(): string {
   return join(tmpdir(), "piano-tutor-midi");
@@ -33,27 +37,33 @@ function listenerExePath(): string {
   return join(listenerDir(), "listen.exe");
 }
 
-async function stopStaleListeners(): Promise<void> {
+function stopStaleListeners(): Promise<void> {
   const exe = listenerExePath().replace(/'/g, "''");
-  execFileSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-Command",
+  return new Promise((resolve, reject) => {
+    execFile(
+      "powershell.exe",
       [
-        `$exe = '${exe}'`,
-        "Get-Process -Name listen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force",
-        "$deadline = (Get-Date).AddSeconds(2)",
-        "while ((Get-Date) -lt $deadline) {",
-        "  $left = @(Get-Process -Name listen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })",
-        "  if ($left.Count -eq 0) { exit 0 }",
-        "  Start-Sleep -Milliseconds 50",
-        "}",
-        "exit 1",
-      ].join("; "),
-    ],
-    { windowsHide: true },
-  );
+        "-NoProfile",
+        "-Command",
+        [
+          `$exe = '${exe}'`,
+          "Get-Process -Name listen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force",
+          "$deadline = (Get-Date).AddSeconds(2)",
+          "while ((Get-Date) -lt $deadline) {",
+          "  $left = @(Get-Process -Name listen -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })",
+          "  if ($left.Count -eq 0) { exit 0 }",
+          "  Start-Sleep -Milliseconds 50",
+          "}",
+          "exit 1",
+        ].join("; "),
+      ],
+      { windowsHide: true },
+      (error) => {
+        if (error) reject(error);
+        else resolve();
+      },
+    );
+  });
 }
 
 function emit(event: MidiLiveEvent): void {
@@ -111,10 +121,30 @@ async function compileListener(): Promise<string> {
   return exePath;
 }
 
+function clearReconnect(): void {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
+
+function scheduleReconnect(): void {
+  if (listeners.size === 0 || reconnectTimer) return;
+  const delay = reconnectDelay;
+  reconnectDelay = Math.min(delay * 2, RECONNECT_MAX_MS);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    void openBluetoothMidi();
+  }, delay);
+}
+
 export function subscribeMidi(listener: Listener): () => void {
   listeners.add(listener);
   if (lastReady) listener(lastReady);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) clearReconnect();
+  };
 }
 
 export async function openBluetoothMidi(): Promise<MidiLiveEvent> {
@@ -155,9 +185,18 @@ async function openBluetoothListener(): Promise<MidiLiveEvent> {
       child = null;
       lastReady = null;
       emit({ kind: "fail", error: "The Bluetooth piano listener stopped." });
+      scheduleReconnect();
     });
-    return await waitForReady();
+    const result = await waitForReady();
+    if (result.kind === "ready") {
+      reconnectDelay = RECONNECT_MS;
+      clearReconnect();
+    } else {
+      scheduleReconnect();
+    }
+    return result;
   } catch (error) {
+    scheduleReconnect();
     return {
       kind: "fail",
       error:

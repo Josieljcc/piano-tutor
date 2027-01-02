@@ -1,9 +1,10 @@
-import { subscribeMidi } from "@/server/midi/hub";
+import { openBluetoothMidi, subscribeMidi } from "@/server/midi/hub";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET(request: Request) {
+export async function GET(request: Request) {
+  await openBluetoothMidi();
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     start(controller) {

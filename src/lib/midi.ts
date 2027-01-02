@@ -27,6 +27,27 @@ export function preferredMidiInput(
   return bluetooth?.id ?? inputs[0]?.id ?? "";
 }
 
+export function nextMidiSelection(
+  inputs: { id: string; name: string }[],
+  rememberedId: string,
+  currentId: string,
+): string {
+  if (currentId && inputs.some((input) => input.id === currentId)) {
+    return currentId;
+  }
+  return preferredMidiInput(inputs, rememberedId);
+}
+
+export function rememberedMidiWrite(
+  rememberedId: string,
+  selectedId: string,
+): MidiMemory {
+  return {
+    inputId: rememberedId || (selectedId === "ble" ? "ble" : ""),
+    connected: true,
+  };
+}
+
 export function parseMidiMemory(raw: string | null): MidiMemory {
   if (!raw) return { inputId: "", connected: false };
   try {

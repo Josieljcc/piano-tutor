@@ -51,7 +51,7 @@ class Program
         var add = typeof(MidiInPort).GetMethod("add_MessageReceived");
         add.Invoke(port, new object[] { handler });
         Console.WriteLine("ready " + info.Name);
-        Thread.Sleep(Timeout.Infinite);
+        Console.In.ReadToEnd();
     }
 
     static void OnMessage(MidiInPort sender, MidiMessageReceivedEventArgs e)
