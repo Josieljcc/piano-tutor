@@ -78,10 +78,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     return bleLinkRef.current.state !== "down" && Boolean(bleLinkRef.current.name);
   }
 
-  function streamOpen() {
-    return sourceRef.current?.readyState === EventSource.OPEN;
-  }
-
   function applyError() {
     if (bleErrorRef.current) {
       setError(bleErrorRef.current);
@@ -95,9 +91,12 @@ export function MidiProvider({ children }: { children: ReactNode }) {
   }
 
   function applyStatus() {
-    const usbReady = inputsRef.current.some((input) => input.id !== "ble");
-    const bleReady =
-      bleLinkRef.current.state === "live" && streamOpen() && bluetoothListed();
+    const selected = selectedRef.current;
+    const usbReady =
+      Boolean(selected) &&
+      selected !== "ble" &&
+      inputsRef.current.some((input) => input.id === selected);
+    const bleReady = selected === "ble" && bleLinkRef.current.state === "live";
     if (usbReady || bleReady) {
       setStatus("ready");
       return;
@@ -241,13 +240,6 @@ export function MidiProvider({ children }: { children: ReactNode }) {
     closeSource();
     const source = new EventSource("/api/midi/live");
     sourceRef.current = source;
-    source.onopen = () => {
-      if (sourceRef.current !== source) return;
-      if (bleLinkRef.current.name) {
-        bleLinkRef.current = { state: "live", name: bleLinkRef.current.name };
-      }
-      applyStatus();
-    };
     source.onmessage = handleLive;
     source.onerror = () => {
       if (!wantedRef.current || sourceRef.current !== source) return;

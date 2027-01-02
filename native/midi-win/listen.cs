@@ -73,7 +73,25 @@ class Program
         stdin.IsBackground = true;
         stdin.Start();
         Console.WriteLine("ready " + info.Name);
-        Stop.WaitOne();
+        while (!Stop.WaitOne(2000))
+        {
+            var again = Wait(DeviceInformation.FindAllAsync(sel));
+            var present = false;
+            foreach (var d in again)
+            {
+                if (string.Equals(d.Id, deviceId, StringComparison.OrdinalIgnoreCase))
+                {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present)
+            {
+                Console.WriteLine("fail none");
+                watcher.Stop();
+                return;
+            }
+        }
         watcher.Stop();
     }
 
