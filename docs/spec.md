@@ -29,7 +29,7 @@ Five short lessons, 75 percent on time to pass:
 
 Lesson N opens after lesson N-1 is passed. Passing never locks a lesson again.
 
-A lesson stays idle until the first correct key. That key counts as the first note. A wrong key while idle is ignored.
+A lesson stays idle until the first correct key. That key counts as the first note. A wrong key while idle is ignored. After the lesson starts, a time bar shows the 3000 ms and 7000 ms windows. A wrong pitch still counts as wrong, then the lesson waits for the expected key.
 
 ## Piece
 
@@ -58,7 +58,7 @@ Lesson, one note at a time. The first note is judged when the first correct key 
 
 - Right pitch within 3000 ms: correct
 - Right pitch later: late
-- Any other pitch: wrong
+- Any other pitch: wrong, then wait for the expected key
 - Silence by 7000 ms: late
 
 Song slice, attack only, duration is not judged:

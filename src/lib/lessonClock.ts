@@ -1,3 +1,13 @@
+import { LESSON_CORRECT_MS, LESSON_LATE_MS } from "../server/judge/rules";
+
+export type LessonPhase =
+  | "idle"
+  | "playing"
+  | "flash"
+  | "repair"
+  | "found"
+  | "done";
+
 export function lessonElapsedMs(input: {
   answered: number;
   flashing: boolean;
@@ -8,12 +18,21 @@ export function lessonElapsedMs(input: {
   return input.now - input.startedAt;
 }
 
-export function lessonTimeoutOpen(input: {
-  answered: number;
-  done: boolean;
-  flashing: boolean;
-}): boolean {
-  return input.answered > 0 && !input.done && !input.flashing;
+export function lessonClockOpen(phase: LessonPhase): boolean {
+  return phase === "playing";
+}
+
+export function lessonTimeBar(elapsedMs: number): {
+  head: number;
+  mark: number;
+  caption: string;
+} {
+  const clamped = Math.max(0, Math.min(elapsedMs, LESSON_LATE_MS));
+  return {
+    head: clamped / LESSON_LATE_MS,
+    mark: LESSON_CORRECT_MS / LESSON_LATE_MS,
+    caption: elapsedMs > LESSON_CORRECT_MS ? "Still counts, as late." : "On time.",
+  };
 }
 
 export function lessonFlashAccepts(input: {

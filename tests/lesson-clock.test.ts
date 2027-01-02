@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  lessonClockOpen,
   lessonElapsedMs,
   lessonFlashAccepts,
-  lessonTimeoutOpen,
 } from "../src/lib/lessonClock";
 
 describe("lesson clock", () => {
@@ -40,15 +40,11 @@ describe("lesson clock", () => {
   });
 
   it("does not run the late timeout while the judged note is still flashing", () => {
-    expect(lessonTimeoutOpen({ answered: 1, done: false, flashing: true })).toBe(
-      false,
-    );
+    expect(lessonClockOpen("flash")).toBe(false);
   });
 
   it("opens the late timeout after the next note appears", () => {
-    expect(lessonTimeoutOpen({ answered: 1, done: false, flashing: false })).toBe(
-      true,
-    );
+    expect(lessonClockOpen("playing")).toBe(true);
   });
 
   it("accepts a repeated pitch during the flash", () => {
